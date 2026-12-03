@@ -5,7 +5,6 @@ import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { money, today } from '@/lib/util';
 import { Icon } from '../../../icons';
-import { StudentForm } from '../../../student-form';
 import { Avatar, ChannelIcon } from '../../../student-ui';
 import { Notice, type SP } from '../../../ui';
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
@@ -29,6 +28,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <p className="muted">{s.parent_name ? `${t('Parent')}: ${s.parent_name}` : t('No parent details')}</p>
           <div className="chips">{d.classes.map((c) => <Link key={c.id} href={`/classes/${c.id}`} className="chip">{c.name}</Link>)}</div></div></div>
       <div className="hero-actions">
+        <Link className="btn" href={`/students/${id}/edit`}><Icon name="edit" />{t('Edit')}</Link>
         {s.parent_phone && <a className="btn secondary" href={`tel:${s.parent_phone}`}><Icon name="phone" />{t('Call')}</a>}
         {wa && <a className="btn secondary" href={wa} target="_blank" rel="noopener noreferrer"><Icon name="chat" />WhatsApp</a>}
         {s.parent_email && <a className="btn secondary" href={`mailto:${s.parent_email}`}><Icon name="mail" />{t('Email')}</a>}
@@ -41,7 +41,6 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <div className="card kpi"><span className={`ico ${s.consent ? 'good' : 'bad'}`}><Icon name="shield" /></span><div><small>{t('Messages')}</small><b className="kpi-sm"><ChannelIcon c={s.channel} />{s.consent ? t('Allowed') : t('No consent')}</b></div></div>
     </div>
     <div className="two-col">
-      <div>
         <section className="card"><div className="card-head"><h2>{t('Fee history')}</h2></div>
           {d.fees.length === 0 ? <p className="muted">{t('Nothing here yet.')}</p> : <ul className="feelist">{d.fees.map((f) => {
             const tone = f.balance_cents === 0 ? 'good' : f.due_date < today() ? 'bad' : 'info';
@@ -51,7 +50,5 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <section className="card"><div className="card-head"><h2>{t('Attendance')}</h2><span className="muted small">{t('Last 30 marked')}</span></div>
           {d.att.length === 0 ? <p className="muted">{t('Nothing here yet.')}</p> : <><div className="attstrip">{[...d.att].reverse().map((a, i) => <span key={i} className={a.present ? 'p' : 'a'} title={`${a.day} · ${a.cls} · ${a.present ? t('Present') : t('Absent')}`} />)}</div>
             <div className="legend"><span><i className="p" />{t('Present')}</span><span><i className="a" />{t('Absent')}</span></div></>}</section>
-      </div>
-      <section className="card"><div className="card-head"><h2>{t('Edit details')}</h2></div><StudentForm s={s} t={t} /></section>
     </div></>;
 }

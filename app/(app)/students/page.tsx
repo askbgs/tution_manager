@@ -3,9 +3,7 @@ import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { money, today } from '@/lib/util';
-import { importStudents } from '../../actions';
 import { Icon } from '../../icons';
-import { StudentForm } from '../../student-form';
 import { Avatar, ChannelIcon } from '../../student-ui';
 import { Notice, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
@@ -28,13 +26,13 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const qs = (st: string) => `/students?status=${st}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
   return <>
     <div className="phead"><div><h1>{t('Students')}</h1><p className="sub">{d.counts.active} {t('active')} · {d.counts.all} {t('total')}</p></div>
-      <div className="phead-actions"><a href="#import" className="btn secondary"><Icon name="upload" />{t('Import CSV')}</a><a href="#add" className="btn"><Icon name="userplus" />{t('Add student')}</a></div></div>
+      <div className="phead-actions"><a href="/students/import" className="btn secondary"><Icon name="upload" />{t('Import CSV')}</a><a href="/students/new" className="btn"><Icon name="userplus" />{t('Add student')}</a></div></div>
     <Notice sp={sp} />
     <div className="toolbar">
       <form className="searchbox"><input type="hidden" name="status" value={status} /><Icon name="search" /><input name="q" defaultValue={q} placeholder={t('Search by name, parent or phone')} aria-label={t('Search')} /><button className="secondary">{t('Search')}</button></form>
       <div className="seg" role="tablist">{tabs.map(([k, l]) => <Link key={k} href={qs(k)} className={status === k ? 'on' : ''} role="tab" aria-selected={status === k}>{l}<span>{d.counts[k]}</span></Link>)}</div>
     </div>
-    {d.rows.length === 0 ? <div className="card empty"><span className="empty-ico"><Icon name="users" /></span><b>{q ? t('No students match your search') : t('No students yet')}</b><p>{t('Add students one by one or import a CSV file.')}</p></div> :
+    {d.rows.length === 0 ? <div className="card empty"><span className="empty-ico"><Icon name="users" /></span><b>{q ? t('No students match your search') : t('No students yet')}</b><p>{t('Add students one by one or import a CSV file.')}</p><a href="/students/new" className="btn"><Icon name="userplus" />{t('Add student')}</a></div> :
     <div className="plist">
       <div className="plist-head"><span>{t('Student')}</span><span>{t('Classes')}</span><span>{t('Contact')}</span><span>{t('Overdue')}</span><span /></div>
       {d.rows.map((s) => <Link key={s.id} href={`/students/${s.id}`} className={`prow ${s.active ? '' : 'dim'}`}>
@@ -45,10 +43,5 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <span className="pcell go"><Icon name="chevron" /></span>
       </Link>)}
     </div>}
-    <div className="add-grid">
-      <section id="add" className="card panel"><div className="panel-head"><span className="ico"><Icon name="userplus" /></span><div><h2>{t('Add student')}</h2><p className="muted">{t('Enrol them in a class from the class page.')}</p></div></div><StudentForm t={t} /></section>
-      <section id="import" className="card panel"><div className="panel-head"><span className="ico"><Icon name="upload" /></span><div><h2>{t('Import CSV')}</h2><p className="muted">{t('Bring in a whole class list at once.')}</p></div></div>
-        <form action={importStudents} className="dropzone"><Icon name="upload" /><input type="file" name="file" accept=".csv" required  aria-label={t("Choose file")} /><button>{t("Import CSV")}</button></form>
-        <p className="muted small">{t('Columns')}: name, parent_name, parent_phone, parent_email, channel, language, consent, class. <a href="/sample-students.csv">{t('Download sample')}</a></p></section>
-    </div></>;
+  </>;
 }

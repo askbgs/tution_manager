@@ -1,14 +1,37 @@
+import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { retryMessage, runReminders } from '../../actions';
-import { Badge, Notice, Table, type SP } from '../../ui';
+import { Icon } from '../../icons';
+import { Avatar, ChannelIcon } from '../../student-ui';
+import { Empty, Kpi, Notice, PageHead, Seg, type SP } from '../../ui';
+const TONE: Record<string, string> = { sent: 'good', failed: 'bad', queued: 'info', sending: 'warn', cancelled: '' };
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  const u = await requireUser(), { t } = await getT();
-  const rows = await tenant(u.institute_id, (q) => q('SELECT m.*, s.name FROM message m JOIN student s ON s.id=m.student_id ORDER BY m.updated_at DESC, m.id DESC LIMIT 200'));
-  return <><h1>{t('Reminders')}</h1><Notice sp={await searchParams} />
-    <form action={runReminders} className="card"><button>{t('Queue due reminders now')}</button></form>
-    <Table empty={t('Nothing here yet.')} head={[t('Student'), t('Send by'), t('Message'), t('Status')]}
-      rows={rows.map((m) => [m.name, `${m.channel} ${m.recipient}`, m.body,
-        <span key="s" className="stack"><Badge tone={({ sent: 'good', failed: 'bad', queued: 'info', sending: 'warn' } as Record<string, string>)[m.status] ?? ''}>{m.status}</Badge>{m.error && <small className="muted"> {m.error}</small>}{(m.status === 'failed' || (m.status === 'sending' && Date.now() - +new Date(m.updated_at) > 6e5)) && <form action={retryMessage}><input type="hidden" name="id" value={m.id} /><button className="link">{t('Retry')}</button></form>}</span>])} /></>;
+  const u = await requireUser(), { t } = await getT(), sp = await searchParams;
+  const st = ['queued', 'sent', 'failed', 'cancelled'].includes(sp.status ?? '') ? sp.status! : 'all';
+  const d = await tenant(u.institute_id, async (q) => ({
+    c: (await q(`SELECT count(*)::int AS all, count(*) FILTER (WHERE status IN ('queued','sending'))::int AS queued, count(*) FILTER (WHERE status='sent')::int AS sent,
+                        count(*) FILTER (WHERE status='failed')::int AS failed, count(*) FILTER (WHERE status='cancelled')::int AS cancelled FROM message`))[0],
+    rows: await q(`SELECT m.*, s.name FROM message m JOIN student s ON s.id=m.student_id
+                    WHERE $1='all' OR m.status=$1 OR ($1='queued' AND m.status='sending') ORDER BY m.updated_at DESC, m.id DESC LIMIT 200`, [st]),
+  }));
+  const kind: Record<string, string> = { before: t('Fee due soon'), overdue: t('Fee overdue'), overdue7: t('Second reminder'), absent: t('Absence alert') };
+  return <><PageHead title={t('Reminders')} sub={t('Messages to parents, sent by your n8n workflow')}>
+      <form action={runReminders}><button><Icon name="send" />{t('Queue due reminders now')}</button></form></PageHead>
+    <Notice sp={sp} />
+    <div className="kpis">
+      <Kpi icon="clock" label={t('Waiting')} value={d.c.queued} tone="" /><Kpi icon="send" label={t('Sent')} value={d.c.sent} tone="good" /><Kpi icon="alert" label={t('Failed')} value={d.c.failed} tone={d.c.failed ? 'bad' : ''} />
+    </div>
+    <div className="toolbar"><Seg on={st} items={[['all', t('All'), d.c.all, '/reminders'], ['queued', t('Waiting'), d.c.queued, '/reminders?status=queued'], ['sent', t('Sent'), d.c.sent, '/reminders?status=sent'], ['failed', t('Failed'), d.c.failed, '/reminders?status=failed'], ['cancelled', t('Cancelled'), d.c.cancelled, '/reminders?status=cancelled']]} /></div>
+    {d.rows.length === 0 ? <Empty icon="bell" title={t('No messages here')} text={t('Reminders appear here when fees fall due or a student is marked absent.')} /> :
+    <div className="mlist">{d.rows.map((m) => <div key={m.id} className="mrow card">
+      <div className="mtop"><Link href={`/students/${m.student_id}`} className="who"><Avatar name={m.name} size={36} /><span><b>{m.name}</b><small>{kind[m.kind] ?? m.kind}</small></span></Link>
+        <span className="mto"><ChannelIcon c={m.channel} /><span>{m.recipient}</span></span></div>
+      <p className={`bubble ${m.channel}`}>{m.body}</p>
+      <div className="mfoot"><span className={`badge ${TONE[m.status]}`}>{t(m.status[0].toUpperCase() + m.status.slice(1))}</span>
+        <small className="muted">{new Date(m.updated_at).toLocaleString('en-GB', { timeZone: 'Asia/Colombo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</small>
+        {m.error && <small className="danger-text">{m.error}</small>}
+        {(m.status === 'failed' || (m.status === 'sending' && Date.now() - +new Date(m.updated_at) > 6e5)) && <form action={retryMessage}><input type="hidden" name="id" value={m.id} /><button className="secondary sm"><Icon name="refresh" />{t('Retry')}</button></form>}</div>
+    </div>)}</div>}</>;
 }

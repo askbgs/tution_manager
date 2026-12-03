@@ -3,13 +3,25 @@ import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { money } from '@/lib/util';
-import { ClassForm } from '../../class-form';
-import { Notice, Table, type SP } from '../../ui';
+import { Icon } from '../../icons';
+import { Avatar, grad } from '../../student-ui';
+import { Empty, Notice, PageHead, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser(), { t } = await getT();
-  const rows = await tenant(u.institute_id, (q) => q('SELECT c.*, (SELECT count(*) FROM enrolment e WHERE e.class_id=c.id AND e.active) AS n FROM class c ORDER BY c.active DESC, c.name'));
-  return <><h1>{t('Classes')}</h1><Notice sp={await searchParams} />
-    <Table empty={t('Nothing here yet.')} head={[t('Name'), t('Schedule'), t('Monthly fee (LKR)'), t('Students')]}
-      rows={rows.map((c) => [<Link key="l" href={`/classes/${c.id}`}>{c.name}</Link>, c.schedule, money(c.fee_cents), c.n])} />
-    <h2>{t('Add class')}</h2><ClassForm t={t} /></>;
+  const rows = await tenant(u.institute_id, (q) => q(`SELECT c.*, (SELECT count(*)::int FROM enrolment e WHERE e.class_id=c.id AND e.active) AS n,
+    COALESCE((SELECT json_agg(name) FROM (SELECT s.name FROM enrolment e JOIN student s ON s.id=e.student_id WHERE e.class_id=c.id AND e.active ORDER BY s.name LIMIT 4) x),'[]') AS names
+    FROM class c ORDER BY c.active DESC, c.name`));
+  const total = rows.reduce((a, c) => a + (c.active ? c.n : 0), 0);
+  return <><PageHead title={t('Classes')} sub={`${rows.filter((c) => c.active).length} ${t('active')} · ${total} ${t('enrolments')}`}>
+      <Link href="/classes/new" className="btn"><Icon name="plus" />{t('Add class')}</Link></PageHead>
+    <Notice sp={await searchParams} />
+    {rows.length === 0 ? <Empty icon="book" title={t('No classes yet')} text={t('Create a class, then enrol students in it.')}><Link href="/classes/new" className="btn"><Icon name="plus" />{t('Add class')}</Link></Empty> :
+    <div className="ccards">{rows.map((c) => <Link key={c.id} href={`/classes/${c.id}`} className={`card ccard ${c.active ? '' : 'dim'}`}>
+      <div className="ccard-top"><span className="ctile" style={{ background: grad(c.name) }}><Icon name="book" /></span>{c.active ? <span className="badge good">{t('Active')}</span> : <span className="badge">{t('Inactive')}</span>}</div>
+      <b className="ctitle">{c.name}</b><small className="muted">{c.subject || '—'}</small>
+      <div className="cmeta"><span><Icon name="clock" />{c.schedule || t('No schedule')}</span><span><Icon name="users" />{c.n} {t('students')}</span></div>
+      <div className="cfoot"><span className="cfee">{money(c.fee_cents)}<small> / {t('month')}</small></span>
+        <span className="avstack">{c.names.map((n: string) => <Avatar key={n} name={n} size={28} />)}{c.n > 4 && <span className="more">+{c.n - 4}</span>}</span></div>
+    </Link>)}
+      <Link href="/classes/new" className="ccard addcard"><span className="empty-ico"><Icon name="plus" /></span><b>{t('Add class')}</b></Link></div>}</>;
 }

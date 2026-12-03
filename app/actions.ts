@@ -57,15 +57,20 @@ function studentValues(f: FormData) {
 }
 export async function saveStudent(f: FormData) {
   const u = await requireUser(), id = Number(str(f, 'id'));
-  await done(id ? `/students/${id}` : '/students', () => tenant(u.institute_id, async (q) => {
+  await done(id ? `/students/${id}/edit` : '/students/new', () => tenant(u.institute_id, async (q) => {
     const v = studentValues(f);
-    if (id) await q('UPDATE student SET name=$2,parent_name=$3,parent_phone=$4,parent_email=$5,channel=$6,language=$7,consent=$8,active=$9 WHERE id=$1', [id, ...v, f.get('active') === 'on']);
-    else await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [u.institute_id, ...v]);
+    if (id) {
+      const r = await q('UPDATE student SET name=$2,parent_name=$3,parent_phone=$4,parent_email=$5,channel=$6,language=$7,consent=$8,active=$9 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') === 'on']);
+      if (!r.length) throw new UserError('Student not found');
+      return { to: `/students/${id}`, msg: 'Saved' };
+    }
+    const [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v]);
+    return { to: `/students/${s.id}`, msg: 'Student added' };
   }));
 }
 export async function importStudents(f: FormData) {
   const u = await requireUser();
-  await done('/students', async () => {
+  await done('/students/import', async () => {
     const file = f.get('file');
     if (!(file instanceof File) || !file.size) throw new UserError('Choose a CSV file');
     if (file.size > 500_000) throw new UserError('File is larger than 500 KB');
@@ -90,16 +95,21 @@ export async function importStudents(f: FormData) {
           await q('INSERT INTO enrolment (institute_id,student_id,class_id) VALUES ($1,$2,$3) ON CONFLICT (student_id,class_id) DO UPDATE SET active=true', [u.institute_id, s.id, c.id]);
         }
       }
-      return `Imported ${added} students, ${skipped} already existed`;
+      return { to: '/students', msg: `Imported ${added} students, ${skipped} already existed` };
     });
   });
 }
 export async function saveClass(f: FormData) {
   const u = await requireUser(), id = Number(str(f, 'id'));
-  await done(id ? `/classes/${id}` : '/classes', () => tenant(u.institute_id, async (q) => {
+  await done(id ? `/classes/${id}/edit` : '/classes/new', () => tenant(u.institute_id, async (q) => {
     const v = [need(f, 'name', 'Name'), str(f, 'subject') || null, str(f, 'schedule') || null, cents(str(f, 'fee'))];
-    if (id) await q('UPDATE class SET name=$2,subject=$3,schedule=$4,fee_cents=$5,active=$6 WHERE id=$1', [id, ...v, f.get('active') === 'on']);
-    else await q('INSERT INTO class (institute_id,name,subject,schedule,fee_cents) VALUES ($1,$2,$3,$4,$5)', [u.institute_id, ...v]);
+    if (id) {
+      const r = await q('UPDATE class SET name=$2,subject=$3,schedule=$4,fee_cents=$5,active=$6 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') === 'on']);
+      if (!r.length) throw new UserError('Class not found');
+      return { to: `/classes/${id}`, msg: 'Saved' };
+    }
+    const [c] = await q('INSERT INTO class (institute_id,name,subject,schedule,fee_cents) VALUES ($1,$2,$3,$4,$5) RETURNING id', [u.institute_id, ...v]);
+    return { to: `/classes/${c.id}`, msg: 'Saved' };
   }));
 }
 export async function enrol(f: FormData) {
@@ -142,7 +152,7 @@ export async function createInvoices(f: FormData) {
   }));
 }
 export async function pay(f: FormData) {
-  const u = await requireUser(), back = `/fees?month=${str(f, 'month')}`;
+  const u = await requireUser(), back = `/fees?month=${str(f, 'month')}${str(f, 'status') ? `&status=${str(f, 'status')}` : ''}`;
   await done(back, () => tenant(u.institute_id, async (q) => {
     const id = Number(str(f, 'invoice_id')), amount = cents(str(f, 'amount'));
     // Row lock: two staff paying the same fee at once cannot overpay it.
