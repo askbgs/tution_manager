@@ -26,8 +26,10 @@ with sync_playwright() as p:
         with pg.expect_response(lambda r: r.request.method == 'POST'): locator.click()
         pg.wait_for_function("() => document.querySelector('.note')"); pg.wait_for_load_state('networkidle')
         return pg.locator('.note').first.inner_text()
+    lp = br.new_page(viewport={'width': 1280, 'height': 800}); lp.goto(B + '/login'); lp.wait_for_timeout(2500); lp.screenshot(path=SHOTS + '/login.png')
+    lp.set_viewport_size({'width': 390, 'height': 800}); lp.screenshot(path=SHOTS + '/login-mobile.png'); lp.close()
     a = signup('Trinco Science Academy', 'a@test.lk')
-    check('Trinco Science Academy' in a.inner_text('header'), 'sign up and sign in')
+    check('Trinco Science Academy' in a.inner_text('.shell'), 'sign up and sign in'); a.screenshot(path=SHOTS + '/shell.png')
 
     a.goto(B + '/classes'); f = a.locator('form.card').last
     f.locator('[name=name]').fill('A/L Physics'); f.locator('[name=fee]').fill('2500.50')
@@ -80,7 +82,7 @@ with sync_playwright() as p:
 
     a.goto(B + '/'); a.screenshot(path=SHOTS + '/dashboard.png'); check('3,500.50' in a.inner_text('main'), 'dashboard totals')
     a.goto(B + '/reports'); check('3,500.50' in a.inner_text('main'), 'reports')
-    a.set_viewport_size({'width': 390, 'height': 800}); a.click('.lang button'); a.wait_for_selector('text=அறிக்கைகள்'); a.goto(B + '/students'); a.screenshot(path=SHOTS + '/mobile-tamil.png'); a.goto(B + '/fees'); a.screenshot(path=SHOTS + '/mobile-fees.png', full_page=True)
+    a.set_viewport_size({'width': 390, 'height': 800}); a.locator('.lang button:visible').first.click(); a.wait_for_selector('html[lang=ta]', state='attached'); a.goto(B + '/students'); a.screenshot(path=SHOTS + '/mobile-tamil.png'); a.goto(B + '/fees'); a.screenshot(path=SHOTS + '/mobile-fees.png'); a.get_by_role('button', name='மேலும்').click(); a.wait_for_selector('.sheet'); a.wait_for_timeout(600); a.screenshot(path=SHOTS + '/mobile-more.png')
     check('கட்டணங்கள்' in a.inner_text('h1'), 'Tamil interface')
     anon = br.new_page(); anon.goto(B + '/students'); check('/login' in anon.url, 'signed-out visitors redirected')
     br.close()
