@@ -14,6 +14,12 @@ const ta: Record<string, string> = {
   'Mark attendance in seconds': 'நொடிகளில் வருகையைப் பதிவு செய்யுங்கள்', 'Tick students present on your phone. Parents of absent students get an alert.': 'உங்கள் தொலைபேசியில் வருகையைக் குறியுங்கள். வராத மாணவர்களின் பெற்றோருக்கு அறிவிப்பு செல்லும்.',
   'Collect fees, print receipts': 'கட்டணம் வசூலித்து ரசீது அச்சிடுங்கள்', 'Monthly fees are created for you. Part payments and arrears are tracked to the cent.': 'மாதக் கட்டணங்கள் தானாக உருவாகும். பகுதிக் கொடுப்பனவுகளும் நிலுவைகளும் சதம் வரை கணக்கிடப்படும்.',
   'Remind parents automatically': 'பெற்றோருக்குத் தானாக நினைவூட்டுங்கள்', 'WhatsApp, SMS or email reminders go out before and after the due date.': 'செலுத்த வேண்டிய திகதிக்கு முன்னும் பின்னும் WhatsApp, SMS அல்லது மின்னஞ்சல் நினைவூட்டல்கள் செல்லும்.',
+  Parent: 'பெற்றோர்', Messages: 'செய்திகள்', 'Required before any reminder is sent': 'நினைவூட்டல் அனுப்ப இது அவசியம்', 'Inactive students get no new fees or messages': 'செயலற்ற மாணவர்களுக்கு புதிய கட்டணமோ செய்தியோ இல்லை',
+  'Save changes': 'மாற்றங்களைச் சேமி', active: 'செயலில்', total: 'மொத்தம்', 'Fees overdue': 'கட்டணம் நிலுவை', All: 'அனைத்தும்', 'Search by name, parent or phone': 'பெயர், பெற்றோர் அல்லது தொலைபேசி மூலம் தேடுக',
+  Contact: 'தொடர்பு', Overdue: 'நிலுவை', 'No class': 'வகுப்பு இல்லை', 'No consent': 'ஒப்புதல் இல்லை', Clear: 'நிலுவை இல்லை', 'No students match your search': 'தேடலுக்குப் பொருந்தும் மாணவர் இல்லை', 'No students yet': 'இன்னும் மாணவர்கள் இல்லை',
+  'Add students one by one or import a CSV file.': 'மாணவர்களை ஒவ்வொருவராகச் சேர்க்கவும் அல்லது CSV கோப்பை இறக்குமதி செய்யவும்.', 'Enrol them in a class from the class page.': 'வகுப்புப் பக்கத்திலிருந்து வகுப்பில் பதிவு செய்யுங்கள்.',
+  'Bring in a whole class list at once.': 'முழு வகுப்புப் பட்டியலையும் ஒரே தடவையில் சேர்க்கவும்.', Columns: 'நிரல்கள்', 'Download sample': 'மாதிரியைப் பதிவிறக்கு', Call: 'அழை', 'No parent details': 'பெற்றோர் விவரம் இல்லை',
+  Allowed: 'அனுமதி உண்டு', 'Fee history': 'கட்டண வரலாறு', due: 'நிலுவை', 'Last 30 marked': 'கடைசி 30 பதிவுகள்', Absent: 'வரவில்லை', 'Edit details': 'விவரங்களைத் திருத்து',
   'Nothing here yet.': 'இன்னும் எதுவும் இல்லை.',
 };
 export async function getT() {

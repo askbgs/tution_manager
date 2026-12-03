@@ -43,6 +43,14 @@ with sync_playwright() as p:
     check('Imported 3' in imp(csv), 'CSV import')
     check('0 students, 3 already' in imp(csv), 're-import makes no duplicates')
 
+    a.goto(B + '/students'); a.screenshot(path=SHOTS + '/students.png', full_page=True)
+    a.get_by_role('link', name='Nimal').click(); a.wait_for_selector('.hero'); a.screenshot(path=SHOTS + '/student.png', full_page=True)
+    a.goto(B + '/students'); f = a.locator('#add form'); f.locator('[name=name]').fill('Priya Test'); f.locator('[name=parent_phone]').fill('076 555 1234')
+    check(submit(a, f.get_by_role('button', name='Add student')) == 'Saved' and a.get_by_role('link', name='Priya Test').count() == 1, 'add student form')
+    a.get_by_role('link', name='Priya Test').click(); a.wait_for_selector('.hero'); a.locator('.sform [name=active]').uncheck()
+    check(submit(a, a.get_by_role('button', name='Save changes')) == 'Saved', 'edit student'); a.goto(B + '/students'); check(a.get_by_role('link', name='Priya Test').count() == 0, 'inactive hidden from active tab')
+    a.goto(B + '/students?status=inactive'); check(a.get_by_role('link', name='Priya Test').count() == 1, 'inactive filter')
+    a.goto(B + '/students?q=nim'); check(a.locator('.prow').count() == 1, 'search')
     a.goto(B + '/fees'); btn = a.get_by_role('button', name='Create monthly fees')
     check('3 fees created' in submit(a, btn), 'create monthly fees')
     a.goto(B + '/fees'); check('0 fees created' in submit(a, btn), 'fees not duplicated')
@@ -82,7 +90,7 @@ with sync_playwright() as p:
 
     a.goto(B + '/'); a.screenshot(path=SHOTS + '/dashboard.png'); check('3,500.50' in a.inner_text('main'), 'dashboard totals')
     a.goto(B + '/reports'); check('3,500.50' in a.inner_text('main'), 'reports')
-    a.set_viewport_size({'width': 390, 'height': 800}); a.locator('.lang button:visible').first.click(); a.wait_for_selector('html[lang=ta]', state='attached'); a.goto(B + '/students'); a.screenshot(path=SHOTS + '/mobile-tamil.png'); a.goto(B + '/fees'); a.screenshot(path=SHOTS + '/mobile-fees.png'); a.get_by_role('button', name='மேலும்').click(); a.wait_for_selector('.sheet'); a.wait_for_timeout(600); a.screenshot(path=SHOTS + '/mobile-more.png')
+    a.set_viewport_size({'width': 390, 'height': 800}); a.locator('.lang button:visible').first.click(); a.wait_for_selector('html[lang=ta]', state='attached'); a.goto(B + '/students'); a.screenshot(path=SHOTS + '/mobile-tamil.png'); a.goto(B + '/students'); wide = a.evaluate('[...document.querySelectorAll("main *")].filter(e => !e.closest(".seg") && e.getBoundingClientRect().right > 391).map(e => e.tagName + "." + e.className + " " + Math.round(e.getBoundingClientRect().right)).slice(0, 8)'); print(wide); check(not wide, 'no sideways overflow on phone'); a.screenshot(path=SHOTS + '/mobile-students.png', full_page=True); a.get_by_role('link', name='Nimal').click(); a.wait_for_selector('.hero'); a.screenshot(path=SHOTS + '/mobile-student.png', full_page=True); a.goto(B + '/fees'); a.screenshot(path=SHOTS + '/mobile-fees.png'); a.get_by_role('button', name='மேலும்').click(); a.wait_for_selector('.sheet'); a.wait_for_timeout(600); a.screenshot(path=SHOTS + '/mobile-more.png')
     check('கட்டணங்கள்' in a.inner_text('h1'), 'Tamil interface')
     anon = br.new_page(); anon.goto(B + '/students'); check('/login' in anon.url, 'signed-out visitors redirected')
     br.close()
