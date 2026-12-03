@@ -118,6 +118,7 @@ const ta: Record<string, string> = {
   'Staff can do everything except change settings and void receipts': 'அமைப்புகளை மாற்றுவதும் ரசீதுகளை ரத்து செய்வதும் தவிர பணியாளர்கள் அனைத்தையும் செய்யலாம்',
   "Save your Excel sheet as \"CSV UTF-8\". Up to 500 KB.": 'Excel தாளை "CSV UTF-8" ஆகச் சேமியுங்கள். 500 KB வரை.',
   'If any row has a problem, nothing is imported and the row number is shown. Students already on the list are skipped.': 'ஏதாவது வரிசையில் பிழை இருந்தால் எதுவும் சேர்க்கப்படாது; வரிசை எண் காட்டப்படும். ஏற்கனவே உள்ள மாணவர்கள் தவிர்க்கப்படுவர்.',
+  'Saving…': 'சேமிக்கிறது…',
   'Nothing here yet.': 'இன்னும் எதுவும் இல்லை.',
 };
 export async function getT() {

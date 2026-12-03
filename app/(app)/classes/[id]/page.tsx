@@ -49,7 +49,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </li>)}</ul>}
       </section>
       <section className="card"><div className="card-head"><h2>{t('Enrol a student')}</h2></div>
-        {d.outside.length === 0 ? <p className="muted">{t('Every active student is already in this class.')} <Link href="/students/new">{t('Add student')}</Link></p> :
+        {d.outside.length === 0 ? <p className="muted">{t('Every active student is already in this class.')} <Link href="/students?add=1">{t('Add student')}</Link></p> :
         <form action={enrol} className="stackform"><input type="hidden" name="class_id" value={id} />
           <Field label={t('Student')}><select name="student_id" required defaultValue=""><option value="" disabled>{t('Choose a student')}</option>{d.outside.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label={t('Special fee (LKR)')} hint={t('Leave blank for the class fee. 0 means free.')}><input name="fee" inputMode="decimal" /></Field>

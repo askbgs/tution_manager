@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { system, tenant, type Q } from '@/lib/db';
 import { checkPassword, hashPassword, requireUser, startSession } from '@/lib/auth';
-import { done, need, str } from '@/lib/action';
+import { done, errorText, need, str } from '@/lib/action';
 import { cents, DISTRICTS, isDate, parseCsv, phone, today, UserError } from '@/lib/util';
 import { queue, queueFeeReminders } from '@/lib/reminders';
 
@@ -67,6 +67,16 @@ export async function saveStudent(f: FormData) {
     const [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v]);
     return { to: `/students/${s.id}`, msg: 'Student added' };
   }));
+}
+/** Used by the Add student popup: returns the error so the popup can show it and keep what was typed. */
+export async function createStudent(f: FormData): Promise<{ error: string }> {
+  const u = await requireUser();
+  let id: number;
+  try {
+    id = await tenant(u.institute_id, async (q) => (await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...studentValues(f)]))[0].id);
+  } catch (e) { return { error: errorText(e) }; }
+  revalidatePath('/', 'layout');
+  redirect(`/students/${id}?ok=${encodeURIComponent('Student added')}`);
 }
 export async function importStudents(f: FormData) {
   const u = await requireUser();

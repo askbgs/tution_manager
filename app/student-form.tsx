@@ -1,8 +1,9 @@
 import { saveStudent } from './actions';
 import { Icon } from './icons';
 import { Field } from './ui';
-export function StudentForm({ s, t, cancel }: { s?: any; t: (k: string) => string; cancel: string }) {
-  return <form action={saveStudent} className="sform">
+/** The student fields, shared by the full-page form and the Add student popup. */
+export function StudentFields({ s, t }: { s?: any; t: (k: string) => string }) {
+  return <>
     {s && <input type="hidden" name="id" value={s.id} />}
     <fieldset className="card"><legend><span className="lico"><Icon name="users" /></span><span><b>{t('Student')}</b><small>{t('Basic details')}</small></span></legend>
       <div className="fgrid"><Field label={t('Name')}><input name="name" required defaultValue={s?.name} placeholder="e.g. Kavin Raj" autoFocus={!s} /></Field></div></fieldset>
@@ -20,6 +21,9 @@ export function StudentForm({ s, t, cancel }: { s?: any; t: (k: string) => strin
       <label className="toggle-row"><input type="checkbox" name="consent" defaultChecked={s?.consent} /><span><b>{t('Parent agreed to receive messages')}</b><small>{t('Required before any reminder is sent')}</small></span></label>
       {s && <label className="toggle-row"><input type="checkbox" name="active" defaultChecked={s.active} /><span><b>{t('Active')}</b><small>{t('Inactive students get no new fees or messages')}</small></span></label>}
     </fieldset>
-    <div className="savebar"><a href={cancel} className="btn secondary">{t('Cancel')}</a><button>{s ? t('Save changes') : t('Add student')}</button></div>
-  </form>;
+  </>;
+}
+export function StudentForm({ s, t, cancel }: { s?: any; t: (k: string) => string; cancel: string }) {
+  return <form action={saveStudent} className="sform"><StudentFields s={s} t={t} />
+    <div className="savebar"><a href={cancel} className="btn secondary">{t('Cancel')}</a><button>{s ? t('Save changes') : t('Add student')}</button></div></form>;
 }

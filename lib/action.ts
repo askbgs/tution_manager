@@ -2,18 +2,18 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { UserError } from './util';
 /** Runs a form action and returns to `path` with a success or error notice. */
+export function errorText(e: any) {
+  if (e instanceof UserError) return e.message;
+  if (e?.code === '23505') return 'That already exists';
+  if (e?.code === '23503') return 'Record not found';
+  console.error(e); return 'Something went wrong. Please try again.';
+}
 export type Done = string | void | { to: string; msg: string };
 /** Errors return to `path` (the form); success may send the user somewhere else. */
 export async function done(path: string, fn: () => Promise<Done>): Promise<never> {
   let key = 'ok', text = 'Saved', to = path;
   try { const r = await fn(); if (typeof r === 'string') text = r || text; else if (r) { to = r.to; text = r.msg; } }
-  catch (e: any) {
-    key = 'err';
-    if (e instanceof UserError) text = e.message;
-    else if (e?.code === '23505') text = 'That already exists';
-    else if (e?.code === '23503') text = 'Record not found';
-    else { console.error(e); text = 'Something went wrong. Please try again.'; }
-  }
+  catch (e) { key = 'err'; text = errorText(e); }
   revalidatePath('/', 'layout');
   redirect(`${to}${to.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(text)}`);
 }

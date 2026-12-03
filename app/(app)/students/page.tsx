@@ -1,4 +1,8 @@
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { createStudent } from '../../actions';
+import { ActionForm, ModalButton } from '../../modal';
+import { StudentFields } from '../../student-form';
 import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
@@ -26,13 +30,16 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const qs = (st: string) => `/students?status=${st}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
   return <>
     <div className="phead"><div><h1>{t('Students')}</h1><p className="sub">{d.counts.active} {t('active')} · {d.counts.all} {t('total')}</p></div>
-      <div className="phead-actions"><a href="/students/import" className="btn secondary"><Icon name="upload" />{t('Import CSV')}</a><a href="/students/new" className="btn"><Icon name="userplus" />{t('Add student')}</a></div></div>
+      <div className="phead-actions"><a href="/students/import" className="btn secondary"><Icon name="upload" />{t('Import CSV')}</a><Suspense fallback={<a href="/students/new" className="btn"><Icon name="userplus" />{t('Add student')}</a>}>
+        <ModalButton label={t('Add student')} icon={<Icon name="userplus" />} title={t('Add student')} sub={t('After saving, enrol the student in a class from the class page.')} openParam="add">
+          <ActionForm action={createStudent} submit={t('Add student')} cancel={t('Cancel')} saving={t('Saving…')}><StudentFields t={t} /></ActionForm>
+        </ModalButton></Suspense></div></div>
     <Notice sp={sp} />
     <div className="toolbar">
       <form className="searchbox"><input type="hidden" name="status" value={status} /><Icon name="search" /><input name="q" defaultValue={q} placeholder={t('Search by name, parent or phone')} aria-label={t('Search')} /><button className="secondary">{t('Search')}</button></form>
       <div className="seg" role="tablist">{tabs.map(([k, l]) => <Link key={k} href={qs(k)} className={status === k ? 'on' : ''} role="tab" aria-selected={status === k}>{l}<span>{d.counts[k]}</span></Link>)}</div>
     </div>
-    {d.rows.length === 0 ? <div className="card empty"><span className="empty-ico"><Icon name="users" /></span><b>{q ? t('No students match your search') : t('No students yet')}</b><p>{t('Add students one by one or import a CSV file.')}</p><a href="/students/new" className="btn"><Icon name="userplus" />{t('Add student')}</a></div> :
+    {d.rows.length === 0 ? <div className="card empty"><span className="empty-ico"><Icon name="users" /></span><b>{q ? t('No students match your search') : t('No students yet')}</b><p>{t('Add students one by one or import a CSV file.')}</p><Link href="/students?add=1" className="btn"><Icon name="userplus" />{t('Add student')}</Link></div> :
     <div className="plist">
       <div className="plist-head"><span>{t('Student')}</span><span>{t('Classes')}</span><span>{t('Contact')}</span><span>{t('Overdue')}</span><span /></div>
       {d.rows.map((s) => <Link key={s.id} href={`/students/${s.id}`} className={`prow ${s.active ? '' : 'dim'}`}>

@@ -57,9 +57,15 @@ with sync_playwright() as p:
     shot(a, 'import')
 
     # Students: add and edit pages
-    a.goto(B + '/students'); a.get_by_role('link', name='Add student').first.click(); a.wait_for_url('**/students/new'); shot(a, 'student-new')
-    a.fill('[name=name]', 'Priya Test'); a.fill('[name=parent_phone]', '076 555 1234')
-    check(submit(a, a.get_by_role('button', name='Add student')) == 'Student added' and 'Priya Test' in a.inner_text('h1'), 'add student page goes to profile')
+    a.goto(B + '/students'); a.get_by_role('button', name='Add student').click(); dlg = a.locator('dialog.dlg')
+    check(dlg.is_visible(), 'add student opens a popup'); a.wait_for_timeout(400); shot(a, 'student-modal', False)
+    a.keyboard.press('Escape'); check(not dlg.is_visible(), 'Escape closes the popup')
+    a.goto(B + '/students?add=1'); dlg.wait_for(state='visible'); a.wait_for_timeout(300); check(dlg.is_visible() and 'add=1' not in a.url, 'link opens the popup')
+    dlg.locator('[name=name]').fill('Priya Test'); dlg.locator('[name=parent_phone]').fill('12')
+    check('Invalid' in submit(a, dlg.get_by_role('button', name='Add student')) and dlg.is_visible(), 'popup shows error without closing')
+    check(dlg.locator('[name=name]').input_value() == 'Priya Test', 'popup keeps typed values after an error'); shot(a, 'student-modal-error', False)
+    dlg.locator('[name=parent_phone]').fill('076 555 1234')
+    check(submit(a, dlg.get_by_role('button', name='Add student')) == 'Student added' and 'Priya Test' in a.inner_text('h1'), 'popup saves and opens the profile')
     a.get_by_role('link', name='Edit').click(); a.wait_for_url('**/edit'); shot(a, 'student-edit')
     a.fill('[name=parent_phone]', '12'); check('Invalid' in submit(a, a.get_by_role('button', name='Save changes')) and a.url.split('?')[0].endswith('/edit'), 'edit error stays on edit page')
     a.fill('[name=parent_phone]', '0765551234'); a.locator('.sform [name=active]').uncheck()
@@ -122,7 +128,7 @@ with sync_playwright() as p:
     a.goto(B + '/reports'); check('3,500.50' in a.inner_text('main'), 'reports'); shot(a, 'reports')
 
     # Phone layout, every page, in Tamil
-    a.set_viewport_size({'width': 390, 'height': 820}); a.locator('.lang button:visible').first.click(); a.wait_for_selector('html[lang=ta]', state='attached')
+    a.set_viewport_size({'width': 390, 'height': 820}); a.goto(B + '/students?add=1'); a.locator('dialog.dlg').wait_for(state='visible'); a.wait_for_timeout(400); shot(a, 'm-student-modal', False); a.goto(B + '/students'); a.locator('.lang button:visible').first.click(); a.wait_for_selector('html[lang=ta]', state='attached')
     for path in ['/', '/students', sid, sid + '/edit', '/students/new', '/students/import', '/classes', cls_url.replace(B, ''), '/classes/new', '/attendance', f'/attendance?class={cls_url.rsplit("/", 1)[1]}', '/fees', '/reminders', '/reports', '/settings', rhref]:
         a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')
     a.goto(B + '/fees'); check('கட்டணங்கள்' in a.inner_text('h1'), 'Tamil interface'); shot(a, 'm-fees')
