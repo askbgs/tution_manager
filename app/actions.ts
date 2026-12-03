@@ -1,0 +1,196 @@
+'use server';
+import { cookies, headers } from 'next/headers';
+import { redirect } from 'next/navigation';
+import { revalidatePath } from 'next/cache';
+import { system, tenant, type Q } from '@/lib/db';
+import { checkPassword, hashPassword, requireUser, startSession } from '@/lib/auth';
+import { done, need, str } from '@/lib/action';
+import { cents, DISTRICTS, isDate, parseCsv, phone, today, UserError } from '@/lib/util';
+import { queue, queueFeeReminders } from '@/lib/reminders';
+
+const attempts = new Map<string, { n: number; until: number }>();
+const email = (v: string) => { v = v.toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new UserError('Enter a valid email address'); return v; };
+const password = (v: string) => { if (v.length < 8 || v.length > 200) throw new UserError('Password needs at least 8 characters'); return v; };
+const owner = async () => { const u = await requireUser(); if (u.role !== 'owner') throw new UserError('Only the owner can do this'); return u; };
+
+export async function signup(f: FormData) {
+  let id = 0;
+  try {
+    const name = need(f, 'name', 'Your name'), inst = need(f, 'institute', 'Institute name'), district = str(f, 'district');
+    if (!DISTRICTS.includes(district)) throw new UserError('Choose a district');
+    const mail = email(str(f, 'email')), hash = hashPassword(password(String(f.get('password') ?? '')));
+    id = await system(async (q) => {
+      const [i] = await q('INSERT INTO institute (name,district) VALUES ($1,$2) RETURNING id', [inst, district]);
+      const [u] = await q("INSERT INTO app_user (institute_id,name,email,password_hash,role) VALUES ($1,$2,$3,$4,'owner') RETURNING id", [i.id, name, mail, hash]);
+      return u.id;
+    });
+  } catch (e: any) {
+    const m = e instanceof UserError ? e.message : e?.code === '23505' ? 'That email is already registered' : (console.error(e), 'Could not create the account');
+    redirect('/signup?err=' + encodeURIComponent(m));
+  }
+  await startSession(id); redirect('/');
+}
+export async function login(f: FormData) {
+  const mail = str(f, 'email').toLowerCase();
+  const ip = (await headers()).get('x-forwarded-for') ?? 'local', k = `${ip}|${mail}`;
+  const a = attempts.get(k);
+  if (a && a.n >= 5 && a.until > Date.now()) redirect('/login?err=' + encodeURIComponent('Too many attempts. Wait 15 minutes.'));
+  const [u] = await system((q) => q('SELECT id,password_hash FROM app_user WHERE email=$1 AND active', [mail]));
+  if (!u || !checkPassword(String(f.get('password') ?? '').slice(0, 200), u.password_hash)) {
+    attempts.set(k, { n: a && a.until > Date.now() ? a.n + 1 : 1, until: Date.now() + 9e5 });
+    redirect('/login?err=' + encodeURIComponent('Wrong email or password'));
+  }
+  attempts.delete(k); await startSession(u.id); redirect('/');
+}
+export async function logout() { (await cookies()).delete('session'); redirect('/login'); }
+export async function setLang(f: FormData) {
+  (await cookies()).set('lang', str(f, 'lang') === 'ta' ? 'ta' : 'en', { path: '/', maxAge: 31536000 });
+  revalidatePath('/', 'layout');
+}
+
+function studentValues(f: FormData) {
+  const channel = ['whatsapp', 'sms', 'email'].includes(str(f, 'channel')) ? str(f, 'channel') : 'whatsapp';
+  const mail = str(f, 'parent_email') ? email(str(f, 'parent_email')) : null, tel = phone(str(f, 'parent_phone'));
+  const consent = f.get('consent') === 'on';
+  if (consent && !(channel === 'email' ? mail : tel)) throw new UserError('Add the parent phone or email needed for the chosen message method');
+  return [need(f, 'name', 'Name'), str(f, 'parent_name') || null, tel, mail, channel, str(f, 'language') === 'en' ? 'en' : 'ta', consent];
+}
+export async function saveStudent(f: FormData) {
+  const u = await requireUser(), id = Number(str(f, 'id'));
+  await done(id ? `/students/${id}` : '/students', () => tenant(u.institute_id, async (q) => {
+    const v = studentValues(f);
+    if (id) await q('UPDATE student SET name=$2,parent_name=$3,parent_phone=$4,parent_email=$5,channel=$6,language=$7,consent=$8,active=$9 WHERE id=$1', [id, ...v, f.get('active') === 'on']);
+    else await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)', [u.institute_id, ...v]);
+  }));
+}
+export async function importStudents(f: FormData) {
+  const u = await requireUser();
+  await done('/students', async () => {
+    const file = f.get('file');
+    if (!(file instanceof File) || !file.size) throw new UserError('Choose a CSV file');
+    if (file.size > 500_000) throw new UserError('File is larger than 500 KB');
+    const [head, ...rows] = parseCsv(await file.text());
+    const cols = (head ?? []).map((h) => h.trim().toLowerCase());
+    if (!cols.includes('name')) throw new UserError('The first row must contain a "name" column');
+    return tenant(u.institute_id, async (q) => {
+      let added = 0, skipped = 0;
+      for (const [i, r] of rows.entries()) {
+        const get = (c: string) => (r[cols.indexOf(c)] ?? '').trim();
+        const form = new FormData();
+        for (const c of ['name', 'parent_name', 'parent_phone', 'parent_email', 'channel', 'language']) form.set(c, get(c));
+        if (/^(yes|y|true|1)$/i.test(get('consent'))) form.set('consent', 'on');
+        let v: unknown[];
+        try { v = studentValues(form); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message}. Nothing was imported.`); }
+        let [s] = await q('SELECT id FROM student WHERE lower(name)=lower($1) AND parent_phone IS NOT DISTINCT FROM $2', [v[0], v[2]]);
+        if (s) skipped++;
+        else { [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v]); added++; }
+        if (get('class')) {
+          const [c] = await q('SELECT id FROM class WHERE lower(name)=lower($1)', [get('class')]);
+          if (!c) throw new UserError(`Row ${i + 2}: class "${get('class')}" does not exist. Nothing was imported.`);
+          await q('INSERT INTO enrolment (institute_id,student_id,class_id) VALUES ($1,$2,$3) ON CONFLICT (student_id,class_id) DO UPDATE SET active=true', [u.institute_id, s.id, c.id]);
+        }
+      }
+      return `Imported ${added} students, ${skipped} already existed`;
+    });
+  });
+}
+export async function saveClass(f: FormData) {
+  const u = await requireUser(), id = Number(str(f, 'id'));
+  await done(id ? `/classes/${id}` : '/classes', () => tenant(u.institute_id, async (q) => {
+    const v = [need(f, 'name', 'Name'), str(f, 'subject') || null, str(f, 'schedule') || null, cents(str(f, 'fee'))];
+    if (id) await q('UPDATE class SET name=$2,subject=$3,schedule=$4,fee_cents=$5,active=$6 WHERE id=$1', [id, ...v, f.get('active') === 'on']);
+    else await q('INSERT INTO class (institute_id,name,subject,schedule,fee_cents) VALUES ($1,$2,$3,$4,$5)', [u.institute_id, ...v]);
+  }));
+}
+export async function enrol(f: FormData) {
+  const u = await requireUser(), cls = Number(str(f, 'class_id'));
+  await done(`/classes/${cls}`, () => tenant(u.institute_id, async (q) => {
+    const sid = Number(str(f, 'student_id'));
+    if (!sid) throw new UserError('Choose a student');
+    if (str(f, 'remove')) await q('UPDATE enrolment SET active=false WHERE class_id=$1 AND student_id=$2', [cls, sid]);
+    else await q('INSERT INTO enrolment (institute_id,student_id,class_id,fee_cents) VALUES ($1,$2,$3,$4) ON CONFLICT (student_id,class_id) DO UPDATE SET active=true, fee_cents=EXCLUDED.fee_cents',
+      [u.institute_id, sid, cls, str(f, 'fee') ? cents(str(f, 'fee')) : null]);
+  }));
+}
+export async function saveAttendance(f: FormData) {
+  const u = await requireUser(), cls = Number(str(f, 'class_id')), day = str(f, 'day');
+  await done(`/attendance?class=${cls}&day=${isDate(day) ? day : today()}`, () => tenant(u.institute_id, async (q) => {
+    if (!isDate(day) || day > today()) throw new UserError('Choose today or an earlier date');
+    const roll = await q('SELECT e.student_id, c.name AS cls FROM enrolment e JOIN class c ON c.id=e.class_id JOIN student s ON s.id=e.student_id WHERE e.class_id=$1 AND e.active AND s.active', [cls]);
+    const shown = new Set(f.getAll('shown').map(Number)), present = new Set(f.getAll('present').map(Number));
+    let absent = 0;
+    for (const r of roll.filter((r) => shown.has(r.student_id))) {
+      const here = present.has(r.student_id), key = `absent:${r.student_id}:${cls}:${day}`;
+      await q('INSERT INTO attendance (institute_id,student_id,class_id,day,present) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (student_id,class_id,day) DO UPDATE SET present=EXCLUDED.present', [u.institute_id, r.student_id, cls, day, here]);
+      if (here) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE dedupe_key=$1 AND status='queued'", [key]);
+      else { absent++; if (day === today()) await queue(q, r.student_id, 'absent', key, r.cls, day, null); }
+    }
+    return `Attendance saved, ${absent} absent`;
+  }));
+}
+export async function createInvoices(f: FormData) {
+  const u = await requireUser(), month = str(f, 'month');
+  await done(`/fees?month=${month}`, () => tenant(u.institute_id, async (q) => {
+    if (!isDate(month + '-01')) throw new UserError('Choose a month');
+    const r = await q(
+      `INSERT INTO invoice (institute_id,student_id,class_id,period,due_date,amount_cents)
+       SELECT e.institute_id,e.student_id,e.class_id,$1::date,$1::date + (i.due_day-1), COALESCE(e.fee_cents,c.fee_cents)
+         FROM enrolment e JOIN class c ON c.id=e.class_id AND c.active JOIN student s ON s.id=e.student_id AND s.active JOIN institute i ON i.id=e.institute_id
+        WHERE e.active AND COALESCE(e.fee_cents,c.fee_cents) > 0
+       ON CONFLICT (student_id,class_id,period) DO NOTHING RETURNING id`, [month + '-01']);
+    return `${r.length} fees created`;
+  }));
+}
+export async function pay(f: FormData) {
+  const u = await requireUser(), back = `/fees?month=${str(f, 'month')}`;
+  await done(back, () => tenant(u.institute_id, async (q) => {
+    const id = Number(str(f, 'invoice_id')), amount = cents(str(f, 'amount'));
+    // Row lock: two staff paying the same fee at once cannot overpay it.
+    await q('SELECT 1 FROM invoice WHERE id=$1 FOR UPDATE', [id]);
+    const [b] = await q('SELECT balance_cents FROM invoice_balance WHERE id=$1', [id]);
+    if (!b) throw new UserError('Fee not found');
+    if (amount <= 0 || amount > b.balance_cents) throw new UserError('Amount must be more than 0 and not more than the balance');
+    const [{ receipt_seq }] = await q('UPDATE institute SET receipt_seq=receipt_seq+1 WHERE id=$1 RETURNING receipt_seq', [u.institute_id]);
+    const method = ['cash', 'bank', 'other'].includes(str(f, 'method')) ? str(f, 'method') : 'cash';
+    await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on) VALUES ($1,$2,$3,$4,$5,$6)', [u.institute_id, id, receipt_seq, amount, method, today()]);
+    if (amount === b.balance_cents) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE invoice_id=$1 AND status='queued'", [id]);
+    return `Payment recorded, receipt ${receipt_seq}`;
+  }));
+}
+export async function voidPayment(f: FormData) {
+  const id = Number(str(f, 'id'));
+  await done(`/receipts/${id}`, async () => {
+    const u = await owner();
+    await tenant(u.institute_id, (q) => q('UPDATE payment SET voided=true WHERE id=$1', [id]));
+    return 'Payment voided';
+  });
+}
+export async function runReminders() {
+  const u = await requireUser();
+  await done('/reminders', () => tenant(u.institute_id, async (q) => `${await queueFeeReminders(q, u.institute_id, today())} reminders queued`));
+}
+export async function retryMessage(f: FormData) {
+  const u = await requireUser();
+  await done('/reminders', async () => { await tenant(u.institute_id, (q) => q("UPDATE message SET status='queued', error=NULL, updated_at=now() WHERE id=$1 AND (status='failed' OR status='sending' AND updated_at < now() - interval '10 minutes')", [Number(str(f, 'id'))])); return 'Queued again'; });
+}
+export async function saveSettings(f: FormData) {
+  await done('/settings', async () => {
+    const u = await owner(), due = Number(str(f, 'due_day')), before = Number(str(f, 'remind_before'));
+    if (!Number.isInteger(due) || due < 1 || due > 28 || !Number.isInteger(before) || before < 0 || before > 20) throw new UserError('Due day must be 1 to 28 and reminder days 0 to 20');
+    await tenant(u.institute_id, (q) => q('UPDATE institute SET name=$2,phone=$3,due_day=$4,remind_before=$5 WHERE id=$1', [u.institute_id, need(f, 'name', 'Name'), str(f, 'phone') || null, due, before]));
+  });
+}
+export async function addStaff(f: FormData) {
+  await done('/settings', async () => {
+    const u = await owner();
+    const v = [u.institute_id, need(f, 'name', 'Name'), email(str(f, 'email')), hashPassword(password(String(f.get('password') ?? '')))];
+    await tenant(u.institute_id, (q) => q("INSERT INTO app_user (institute_id,name,email,password_hash,role) VALUES ($1,$2,$3,$4,'staff')", v));
+    return 'Staff added';
+  });
+}
+export async function toggleStaff(f: FormData) {
+  await done('/settings', async () => {
+    const u = await owner();
+    await tenant(u.institute_id, (q) => q("UPDATE app_user SET active=NOT active WHERE id=$1 AND role='staff'", [Number(str(f, 'id'))]));
+  });
+}

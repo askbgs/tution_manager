@@ -1,0 +1,16 @@
+import { cookies } from 'next/headers';
+const ta: Record<string, string> = {
+  Dashboard: 'முகப்பு', Students: 'மாணவர்கள்', Classes: 'வகுப்புகள்', Attendance: 'வருகை', Fees: 'கட்டணங்கள்', Reminders: 'நினைவூட்டல்கள்', Reports: 'அறிக்கைகள்', Settings: 'அமைப்புகள்',
+  'Sign in': 'உள்நுழைக', 'Sign out': 'வெளியேறு', 'Create account': 'கணக்கை உருவாக்கு', Email: 'மின்னஞ்சல்', Password: 'கடவுச்சொல்', 'Your name': 'உங்கள் பெயர்', 'Institute name': 'நிறுவனத்தின் பெயர்', District: 'மாவட்டம்',
+  Name: 'பெயர்', 'Parent name': 'பெற்றோர் பெயர்', 'Parent phone': 'பெற்றோர் தொலைபேசி', 'Parent email': 'பெற்றோர் மின்னஞ்சல்', 'Send by': 'அனுப்பும் முறை', 'Message language': 'செய்தி மொழி',
+  'Parent agreed to receive messages': 'செய்திகளைப் பெற பெற்றோர் ஒப்புக்கொண்டார்', Active: 'செயலில்', Save: 'சேமி', 'Add student': 'மாணவரைச் சேர்', 'Import CSV': 'CSV இறக்குமதி', Search: 'தேடு',
+  'Add class': 'வகுப்பைச் சேர்', Subject: 'பாடம்', Schedule: 'நேர அட்டவணை', 'Monthly fee (LKR)': 'மாதக் கட்டணம் (LKR)', Enrol: 'பதிவு செய்', Remove: 'நீக்கு', 'Special fee (blank = class fee, 0 = free)': 'சிறப்புக் கட்டணம் (வெற்று = வகுப்புக் கட்டணம், 0 = இலவசம்)',
+  Class: 'வகுப்பு', Date: 'திகதி', Show: 'காட்டு', Present: 'வந்தார்', 'Save attendance': 'வருகையைச் சேமி', Month: 'மாதம்', 'Create monthly fees': 'மாதக் கட்டணங்களை உருவாக்கு',
+  Student: 'மாணவர்', Due: 'செலுத்த வேண்டிய திகதி', Amount: 'தொகை', Paid: 'செலுத்தியது', Balance: 'நிலுவை', Pay: 'செலுத்து', Method: 'முறை', Receipt: 'ரசீது', Print: 'அச்சிடு', Void: 'ரத்து செய்',
+  'Queue due reminders now': 'நினைவூட்டல்களை வரிசைப்படுத்து', Status: 'நிலை', Message: 'செய்தி', Retry: 'மீண்டும் அனுப்பு', 'Collected this month': 'இம்மாதம் வசூலானது', 'Total arrears': 'மொத்த நிலுவை', 'Active students': 'செயலில் உள்ள மாணவர்கள்',
+  Arrears: 'நிலுவைகள்', Collections: 'வசூல்கள்', 'Add staff': 'பணியாளரைச் சேர்', 'Fee due day of month': 'கட்டணம் செலுத்த வேண்டிய நாள்', 'Remind days before due': 'எத்தனை நாட்களுக்கு முன் நினைவூட்ட', Inactive: 'செயலற்ற', 'Mark attendance': 'வருகையைப் பதிவு செய்', 'Record payments': 'கட்டணங்களைப் பதிவு செய்', 'Quick actions': 'விரைவுச் செயல்கள்', 'Welcome back': 'மீண்டும் வருக', 'Nothing here yet.': 'இன்னும் எதுவும் இல்லை.',
+};
+export async function getT() {
+  const lang = (await cookies()).get('lang')?.value === 'ta' ? 'ta' : 'en';
+  return { lang, t: (s: string) => (lang === 'ta' ? ta[s] ?? s : s) };
+}

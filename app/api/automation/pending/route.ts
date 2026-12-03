@@ -1,0 +1,17 @@
+import { system } from '@/lib/db';
+import { denied } from '../guard';
+export async function POST(req: Request) {
+  const no = denied(req); if (no) return no;
+  const messages = await system(async (q) => {
+    // Never chase a fee that has been paid since the message was queued.
+    await q(`UPDATE message m SET status='cancelled', updated_at=now() FROM invoice_balance b
+              WHERE m.invoice_id=b.id AND m.status='queued' AND b.balance_cents<=0`);
+    await q(`UPDATE message m SET status='cancelled', updated_at=now() FROM student s
+              WHERE m.student_id=s.id AND m.status='queued' AND (NOT s.consent OR NOT s.active)`);
+    // Claiming marks rows 'sending', so overlapping runs cannot pick up the same message.
+    return q(`UPDATE message SET status='sending', updated_at=now() WHERE id IN
+                (SELECT id FROM message WHERE status='queued' ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED)
+              RETURNING id, channel, recipient, body, kind, language, params`);
+  });
+  return Response.json({ messages });
+}

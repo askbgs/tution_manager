@@ -1,0 +1,50 @@
+import type { Q } from './db';
+import { money } from './util';
+
+type Kind = 'before' | 'overdue' | 'overdue7' | 'absent';
+type P = { student: string; cls: string; institute: string; amount?: number; date: string };
+const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
+  en: {
+    before: (p) => `Reminder: ${p.student}'s ${p.cls} class fee of ${money(p.amount!)} is due on ${p.date}. - ${p.institute}`,
+    overdue: (p) => `${p.student}'s ${p.cls} class fee of ${money(p.amount!)} was due on ${p.date}. Please pay soon. - ${p.institute}`,
+    overdue7: (p) => `Second reminder: ${money(p.amount!)} for ${p.student}'s ${p.cls} class is still unpaid (due ${p.date}). - ${p.institute}`,
+    absent: (p) => `${p.student} was absent from the ${p.cls} class on ${p.date}. - ${p.institute}`,
+  },
+  ta: {
+    before: (p) => `நினைவூட்டல்: ${p.student} இன் ${p.cls} வகுப்புக் கட்டணம் ${money(p.amount!)}, ${p.date} அன்று செலுத்த வேண்டும். - ${p.institute}`,
+    overdue: (p) => `${p.student} இன் ${p.cls} வகுப்புக் கட்டணம் ${money(p.amount!)}, ${p.date} அன்று செலுத்தப்பட வேண்டியது. விரைவில் செலுத்தவும். - ${p.institute}`,
+    overdue7: (p) => `இரண்டாவது நினைவூட்டல்: ${p.student} இன் ${p.cls} வகுப்புக் கட்டணம் ${money(p.amount!)} இன்னும் செலுத்தப்படவில்லை (${p.date}). - ${p.institute}`,
+    absent: (p) => `${p.student} ${p.date} அன்று ${p.cls} வகுப்புக்கு வரவில்லை. - ${p.institute}`,
+  },
+};
+
+/** Queues one message. The unique dedupe key means repeat runs never create a second copy. */
+export async function queue(q: Q, studentId: number, kind: Kind, key: string, cls: string, date: string, invoiceId: number | null, amount?: number) {
+  const [s] = await q('SELECT s.*, i.name AS institute FROM student s JOIN institute i ON i.id=s.institute_id WHERE s.id=$1', [studentId]);
+  const to = s?.channel === 'email' ? s.parent_email : s?.parent_phone;
+  if (!s || !s.active || !s.consent || !to) return 0;
+  const body = TEXT[s.language as 'en' | 'ta'][kind]({ student: s.name, cls, institute: s.institute, amount, date });
+  // WhatsApp Business templates take the variable parts separately, in this order.
+  const params = [s.name, cls, ...(kind === 'absent' ? [] : [money(amount!)]), date, s.institute];
+  const r = await q(
+    `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+     ON CONFLICT (institute_id,dedupe_key) DO UPDATE SET status='queued', body=EXCLUDED.body, recipient=EXCLUDED.recipient, channel=EXCLUDED.channel, language=EXCLUDED.language, params=EXCLUDED.params, updated_at=now()
+       WHERE message.status='cancelled' RETURNING id`,
+    [s.institute_id, s.id, invoiceId, key, kind, s.channel, to, body, s.language, JSON.stringify(params)]);
+  return r.length;
+}
+
+export async function queueFeeReminders(q: Q, instituteId: number, day: string) {
+  const due = await q(
+    `SELECT b.id, b.student_id, b.balance_cents, b.due_date, c.name AS cls,
+            CASE WHEN $2::date - b.due_date >= 7 THEN 'overdue7' WHEN $2::date > b.due_date THEN 'overdue' ELSE 'before' END AS kind
+       FROM invoice_balance b JOIN class c ON c.id=b.class_id JOIN institute i ON i.id=b.institute_id
+      WHERE b.institute_id=$1 AND b.balance_cents > 0 AND b.due_date - $2::date <= i.remind_before`, [instituteId, day]);
+  let n = 0;
+  for (const d of due) n += await queue(q, d.student_id, d.kind, `fee:${d.id}:${d.kind}`, d.cls, d.due_date, d.id, d.balance_cents);
+  // An earlier stage that was never sent is replaced by the later one.
+  await q(`UPDATE message m SET status='cancelled', updated_at=now() WHERE m.institute_id=$1 AND m.status='queued' AND m.invoice_id IS NOT NULL
+             AND EXISTS (SELECT 1 FROM message n WHERE n.invoice_id=m.invoice_id AND n.id<>m.id
+               AND array_position(ARRAY['before','overdue','overdue7'], n.kind) > array_position(ARRAY['before','overdue','overdue7'], m.kind))`, [instituteId]);
+  return n;
+}
