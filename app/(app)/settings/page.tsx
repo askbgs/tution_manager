@@ -5,6 +5,8 @@ import { getT } from '@/lib/i18n';
 import { addStaff, saveSettings, toggleStaff } from '../../actions';
 import { Icon } from '../../icons';
 import { Avatar } from '../../student-ui';
+import { LogoInput } from '../../logo-input';
+import { logoSrc } from '@/lib/logo';
 import { Field, Notice, PageHead, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser(), { t } = await getT();
@@ -14,9 +16,13 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     <Notice sp={await searchParams} />
     <form action={saveSettings} className="sform">
       <fieldset className="card"><legend><span className="lico"><Icon name="building" /></span><span><b>{t('Institute')}</b><small>{t('Shown on receipts and messages')}</small></span></legend>
+        <div className="field"><span>{t('Logo')}</span><LogoInput current={logoSrc(d.i)} initial={d.i.name.trim().charAt(0).toUpperCase()}
+          l={{ choose: t('Upload logo'), change: t('Change logo'), remove: t('Remove logo'), hint: t('PNG, JPG or WebP, up to 300 KB. A square logo looks best.'), tooBig: t('The logo must be 300 KB or smaller. Try a smaller PNG or JPG.') }} /></div>
         <div className="fgrid"><Field label={t('Institute name')}><input name="name" defaultValue={d.i.name} required /></Field>
-          <Field label={t('Phone')}><input name="phone" type="tel" defaultValue={d.i.phone ?? ''} placeholder="026 222 1234" /></Field>
-          <Field label={t('District')}><input value={d.i.district} disabled /></Field></div></fieldset>
+          <Field label={t('Tagline')} hint={t('A short line under your name, e.g. Excellence in Science since 2010')}><input name="tagline" maxLength={120} defaultValue={d.i.tagline ?? ''} placeholder={t('e.g. Excellence in Science since 2010')} /></Field>
+          <Field label={t('Contact number')}><input name="phone" type="tel" defaultValue={d.i.phone ?? ''} placeholder="026 222 1234" /></Field>
+          <Field label={t('District')}><input value={d.i.district} disabled /></Field></div>
+        <Field label={t('Address')}><textarea name="address" rows={2} maxLength={250} defaultValue={d.i.address ?? ''} placeholder="No. 12, Main Street, Trincomalee" /></Field></fieldset>
       <fieldset className="card"><legend><span className="lico"><Icon name="bell" /></span><span><b>{t('Fees and reminders')}</b><small>{t('When monthly fees fall due and when parents are reminded')}</small></span></legend>
         <div className="fgrid"><Field label={t('Fee due day of month')} hint={t('1 to 28')}><input type="number" name="due_day" min={1} max={28} defaultValue={d.i.due_day} /></Field>
           <Field label={t('Remind days before due')} hint={t('0 to 20. Overdue reminders follow on the day after and a week after.')}><input type="number" name="remind_before" min={0} max={20} defaultValue={d.i.remind_before} /></Field></div></fieldset>

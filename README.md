@@ -93,6 +93,9 @@ Manage clients from a shell with `DATABASE_URL` set:
 
 Optional: set `BILLING_NOTE` to your own payment instructions (bank details, WhatsApp number).
 
+## Receipts and branding
+In **Settings > Institute** the owner can upload a logo (PNG, JPG or WebP, up to 300 KB; checked by its content, stored in the database), and set a tagline, contact number and address. Receipts show them at the top and carry a round seal in the centre: **PAID** when that month's fee is fully paid by this payment, **PART PAID** with the balance due when some is still owed, **VOID** for a voided payment. The seal prints too.
+
 ## Ways to send (WhatsApp, SMS, Email)
 Each student's parent can get messages by any mix of WhatsApp, SMS and email (at least one; the form will not let you untick the last). Every message goes out once on each chosen way, so SMS units are only used when SMS is ticked. In CSV import, the `channel` column accepts several, e.g. `whatsapp;email`.
 

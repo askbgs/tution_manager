@@ -1,4 +1,5 @@
 'use server';
+import { readLogo } from '@/lib/logo';
 import { parseSlots, span, summary } from '@/lib/schedule';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -296,7 +297,13 @@ export async function saveSettings(f: FormData) {
   await done('/settings', async () => {
     const u = await owner(), due = Number(str(f, 'due_day')), before = Number(str(f, 'remind_before'));
     if (!Number.isInteger(due) || due < 1 || due > 28 || !Number.isInteger(before) || before < 0 || before > 20) throw new UserError('Due day must be 1 to 28 and reminder days 0 to 20');
-    await tenant(u.institute_id, (q) => q('UPDATE institute SET name=$2,phone=$3,due_day=$4,remind_before=$5 WHERE id=$1', [u.institute_id, need(f, 'name', 'Name'), str(f, 'phone') || null, due, before]));
+    const tagline = str(f, 'tagline').slice(0, 120) || null, address = str(f, 'address').slice(0, 250) || null;
+    const file = f.get('logo'), logo = file instanceof File && file.size ? await readLogo(file) : null;
+    await tenant(u.institute_id, async (q) => {
+      await q('UPDATE institute SET name=$2,phone=$3,due_day=$4,remind_before=$5,tagline=$6,address=$7 WHERE id=$1', [u.institute_id, need(f, 'name', 'Name'), str(f, 'phone') || null, due, before, tagline, address]);
+      if (logo) await q('UPDATE institute SET logo=$2,logo_type=$3 WHERE id=$1', [u.institute_id, logo.data, logo.type]);
+      else if (f.get('remove_logo') === 'on') await q('UPDATE institute SET logo=NULL,logo_type=NULL WHERE id=$1', [u.institute_id]);
+    });
   });
 }
 export async function addStaff(f: FormData) {

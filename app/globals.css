@@ -414,8 +414,8 @@ button svg{width:17px;height:17px;vertical-align:-3px;margin-right:6px}.iconbtn 
 .rhead{display:flex;gap:12px;align-items:center;margin-bottom:20px}.rhead h1{font-size:18px;margin:0}
 .rtitle{display:flex;justify-content:space-between;align-items:baseline;padding:12px 0;border-top:1px dashed var(--line);border-bottom:1px dashed var(--line);margin-bottom:8px}
 .rtitle span{text-transform:uppercase;letter-spacing:.1em;font-size:12px;font-weight:700;color:var(--muted)}.rtitle b{font-size:18px;font-variant-numeric:tabular-nums}
-.stamp{position:absolute;top:96px;right:22px;transform:rotate(-14deg);padding:4px 14px;border:3px solid #16a34a;color:#16a34a;border-radius:10px;font-weight:800;letter-spacing:.15em;font-size:18px;opacity:.75}
-.stamp.void{border-color:#dc2626;color:#dc2626}
+
+
 .kv:last-of-type{font-size:inherit}
 .rtotal{display:flex;justify-content:space-between;align-items:center;margin:12px -28px 12px;padding:16px 28px;background:color-mix(in srgb,var(--brand) 8%,var(--card))}.rtotal b{font-size:22px}
 @media print{.receipt{box-shadow:none;margin:0 auto}.stamp{opacity:1}}
@@ -621,3 +621,23 @@ textarea{font:inherit;color:var(--ink);padding:10px 12px;border:1px solid var(--
 .chans{display:inline-flex;gap:4px;flex:none}
 .field.span2{grid-column:1/-1}
 .kpi-sm{flex-wrap:wrap;row-gap:4px;min-width:0}.kpi>div{min-width:0}
+
+/* receipt branding and seal */
+.rbrand{text-align:center;margin:6px 0 16px;display:flex;flex-direction:column;align-items:center;gap:3px}
+.rbrand h1{font-size:21px!important;margin:8px 0 0!important;letter-spacing:-.01em}
+.rlogo{width:76px;height:76px;object-fit:contain;border-radius:14px}
+.rlogo-txt{width:64px;height:64px;font-size:30px}
+.rtag{margin:0;font-style:italic;color:var(--brand);font-weight:600;font-size:13.5px}
+.raddr{margin:0;color:var(--muted);font-size:13px;display:inline-flex;align-items:center;gap:5px;justify-content:center;flex-wrap:wrap}.raddr svg{width:13px;height:13px}
+.rbody{position:relative}
+.seal{position:absolute;left:50%;top:50%;width:230px;height:230px;transform:translate(-50%,-50%) rotate(-16deg);pointer-events:none;opacity:.26;z-index:2;mix-blend-mode:multiply}
+.seal circle,.seal rect{stroke:currentColor}.seal text{fill:currentColor;font-family:inherit;font-weight:800}.seal .seal-band{fill:none}
+.seal.paid{color:#15803d}.seal.part{color:#c2410c}.seal.void{color:#dc2626;opacity:.4}
+.rleft{text-align:center;font-weight:700;font-size:14px;padding:8px;border-radius:10px;margin:-4px 0 10px}
+.rleft.good{color:#15803d;background:color-mix(in srgb,#22c55e 10%,transparent)}.rleft.warn{color:#c2410c;background:color-mix(in srgb,#f97316 10%,transparent)}
+.logoin{display:flex;gap:16px;align-items:center}
+.logoprev{width:84px;height:84px;border-radius:16px;border:1px dashed var(--line);display:grid;place-items:center;overflow:hidden;background:var(--card);flex:none}
+.logoprev img{width:100%;height:100%;object-fit:contain}.logoprev .logo{width:56px;height:56px;font-size:26px}
+.logoin-ctl{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+@media (prefers-color-scheme:dark){.seal{mix-blend-mode:normal;opacity:.35}.seal.paid{color:#4ade80}.seal.part{color:#fb923c}.seal.void{color:#f87171}}
+@media print{.seal{opacity:.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rleft,.rtotal{-webkit-print-color-adjust:exact;print-color-adjust:exact}.receipt::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}}

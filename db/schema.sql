@@ -140,7 +140,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO tcm_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO tcm_app;
 -- Plan and end dates can only be changed by the admin script, never through the app's role.
 REVOKE INSERT, UPDATE, DELETE ON institute FROM tcm_app;
-GRANT UPDATE (name, phone, due_day, remind_before, receipt_seq, requested_plan, requested_at) ON institute TO tcm_app;
+-- Receipt branding: logo (stored in the database, small), tagline and address.
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS tagline text;
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS address text;
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS logo bytea;
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS logo_type text CHECK (logo_type IN ('image/png','image/jpeg','image/webp'));
+GRANT UPDATE (name, phone, due_day, remind_before, receipt_seq, requested_plan, requested_at, tagline, address, logo, logo_type) ON institute TO tcm_app;
 REVOKE ALL ON platform_admin, platform_setting, billing_record, admin_log, payment_slip FROM tcm_app;
 REVOKE UPDATE, DELETE ON plan_request FROM tcm_app;
 GRANT UPDATE (status, updated_at) ON plan_request TO tcm_app;

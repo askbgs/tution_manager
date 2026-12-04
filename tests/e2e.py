@@ -194,6 +194,33 @@ with sync_playwright() as p:
     a.goto(B + '/fees'); shot(a, 'fees', False)
     rhref = a.locator('a[href^="/receipts/"]').first.get_attribute('href'); a.goto(B + rhref); shot(a, 'receipt')
 
+    # Receipt branding: logo, tagline, address, contact number; PAID / PART PAID seal
+    import zlib, struct
+    def png(w=64, h=64):
+        raw = b''.join(b'\x00' + bytes([15, 118, 110, 255]) * w for _ in range(h))
+        ch = lambda t, d: struct.pack('>I', len(d)) + t + d + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+        return b'\x89PNG\r\n\x1a\n' + ch(b'IHDR', struct.pack('>IIBBBBB', w, h, 8, 6, 0, 0, 0)) + ch(b'IDAT', zlib.compress(raw)) + ch(b'IEND', b'')
+    a.goto(B + '/settings'); a.set_input_files('[name=logo]', files=[{'name': 'logo.png', 'mimeType': 'image/png', 'buffer': b'not really an image'}])
+    check('must be a PNG, JPG or WebP' in submit(a, a.get_by_role('button', name='Save', exact=True)), 'a fake image is refused')
+    a.goto(B + '/settings'); a.set_input_files('[name=logo]', files=[{'name': 'logo.png', 'mimeType': 'image/png', 'buffer': png()}])
+    check(a.locator('.logoprev img').count() == 1, 'logo preview before saving')
+    a.fill('[name=tagline]', 'Excellence in Science since 2010'); a.fill('[name=address]', 'No. 12, Main Street, Trincomalee'); a.fill('[name=phone]', '026 222 1234')
+    check(submit(a, a.get_by_role('button', name='Save', exact=True)) == 'Saved' and (a.locator('.logoprev img').get_attribute('src') or '').startswith('data:image/png;base64,'), 'logo, tagline and address saved')
+    a.goto(B + rhref); rb = a.inner_text('.rbrand')
+    check(a.locator('.rbrand img.rlogo').count() == 1 and 'Excellence in Science since 2010' in rb and 'No. 12, Main Street' in rb and '026 222 1234' in rb, 'receipt shows logo, name, tagline, address and contact number')
+    seal = lambda: a.locator('.rbody svg.seal').get_attribute('aria-label')
+    a.goto(B + '/fees?status=all'); hrefs = a.locator('a[href^="/receipts/"]').evaluate_all('e => e.map(x => x.getAttribute("href"))')
+    labels = {}
+    for h in hrefs: a.goto(B + h); labels[a.inner_text('.kv:nth-of-type(2)') if False else a.locator('.kv').nth(1).inner_text()] = (seal(), a.inner_text('.rleft'))
+    nim = [v for k, v in labels.items() if 'Nimal' in k]; kav = [v for k, v in labels.items() if 'Kavin' in k]
+    check(nim and nim[0][0] == 'PART PAID' and 'Balance due' in nim[0][1] and '1,500.50' in nim[0][1], f'part payment gets a PART PAID seal and the balance: {nim}')
+    check(kav and kav[0][0] == 'PAID' and 'Paid in full' in kav[0][1], f'full payment gets a PAID seal: {kav}')
+    a.goto(B + hrefs[0]); bx = a.locator('.rbody').bounding_box(); sx = a.locator('.rbody svg.seal').bounding_box()
+    check(abs((sx['x'] + sx['width'] / 2) - (bx['x'] + bx['width'] / 2)) < 3 and abs((sx['y'] + sx['height'] / 2) - (bx['y'] + bx['height'] / 2)) < 3, 'the seal sits in the centre of the receipt')
+    shot(a, 'receipt-branded')
+    a.goto(B + '/settings'); a.locator('[name=remove_logo]').check(); submit(a, a.get_by_role('button', name='Save', exact=True))
+    a.goto(B + rhref); check(a.locator('.rbrand img').count() == 0 and a.locator('.rbrand .logo').count() == 1, 'logo can be removed')
+
     # Isolation
     bp = signup('Other Institute', 'b@test.lk')
     bp.goto(B + '/students'); check('Kavin' not in bp.inner_text('main'), 'other institute sees no students')
