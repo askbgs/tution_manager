@@ -4,6 +4,10 @@ const ta: Record<string, string> = {
   'Sign in': 'உள்நுழைக', 'Sign out': 'வெளியேறு', 'Create account': 'கணக்கை உருவாக்கு', Email: 'மின்னஞ்சல்', Password: 'கடவுச்சொல்', 'Your name': 'உங்கள் பெயர்', 'Institute name': 'நிறுவனத்தின் பெயர்', District: 'மாவட்டம்',
   Name: 'பெயர்', 'Parent name': 'பெற்றோர் பெயர்', 'Parent phone': 'பெற்றோர் தொலைபேசி', 'Parent email': 'பெற்றோர் மின்னஞ்சல்', 'Send by': 'அனுப்பும் முறை', 'Message language': 'செய்தி மொழி',
   'Parent agreed to receive messages': 'செய்திகளைப் பெற பெற்றோர் ஒப்புக்கொண்டார்', Active: 'செயலில்', Save: 'சேமி', 'Add student': 'மாணவரைச் சேர்', 'Import CSV': 'CSV இறக்குமதி', Search: 'தேடு',
+  'Class times': 'வகுப்பு நேரங்கள்', 'Name and subject': 'பெயரும் பாடமும்', 'Pick the days, then the start and end time. Add another row for a different time.': 'நாட்களைத் தெரிவு செய்து, தொடங்கும் நேரம், முடியும் நேரம் கொடுங்கள். வேறு நேரத்துக்கு இன்னொரு வரியைச் சேர்க்கவும்.',
+  'Start time': 'தொடங்கும் நேரம்', 'End time': 'முடியும் நேரம்', 'Add another time': 'இன்னொரு நேரத்தைச் சேர்', 'No class times yet. You can add them later.': 'இன்னும் வகுப்பு நேரங்கள் இல்லை. பின்னர் சேர்க்கலாம்.',
+  'Choose at least one day': 'குறைந்தது ஒரு நாளைத் தெரிவு செய்யவும்', 'End time must be after the start time': 'முடியும் நேரம் தொடங்கும் நேரத்துக்குப் பின் இருக்க வேண்டும்', 'Mon–Fri': 'திங்கள்–வெள்ளி', 'Sat & Sun': 'சனி, ஞாயிறு',
+  'Current schedule': 'தற்போதைய நேர அட்டவணை', 'On this day': 'இந்த நாளில்',
   'Add class': 'வகுப்பைச் சேர்', Subject: 'பாடம்', Schedule: 'நேர அட்டவணை', 'Monthly fee (LKR)': 'மாதக் கட்டணம் (LKR)', Enrol: 'பதிவு செய்', Remove: 'நீக்கு', 'Special fee (blank = class fee, 0 = free)': 'சிறப்புக் கட்டணம் (வெற்று = வகுப்புக் கட்டணம், 0 = இலவசம்)',
   Class: 'வகுப்பு', Date: 'திகதி', Show: 'காட்டு', Present: 'வந்தார்', 'Save attendance': 'வருகையைச் சேமி', Month: 'மாதம்', 'Create monthly fees': 'மாதக் கட்டணங்களை உருவாக்கு',
   Student: 'மாணவர்', Due: 'செலுத்த வேண்டிய திகதி', Amount: 'தொகை', Paid: 'செலுத்தியது', Balance: 'நிலுவை', Pay: 'செலுத்து', Method: 'முறை', Receipt: 'ரசீது', Print: 'அச்சிடு', Void: 'ரத்து செய்',
@@ -146,6 +150,6 @@ const ta: Record<string, string> = {
   'Nothing here yet.': 'இன்னும் எதுவும் இல்லை.',
 };
 export async function getT() {
-  const lang = (await cookies()).get('lang')?.value === 'ta' ? 'ta' : 'en';
+  const lang: 'en' | 'ta' = (await cookies()).get('lang')?.value === 'ta' ? 'ta' : 'en';
   return { lang, t: (s: string) => (lang === 'ta' ? ta[s] ?? s : s) };
 }

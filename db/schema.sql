@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS enrolment (
   FOREIGN KEY (institute_id, student_id) REFERENCES student (institute_id, id) ON DELETE CASCADE,
   FOREIGN KEY (institute_id, class_id) REFERENCES class (institute_id, id) ON DELETE CASCADE);
 
+-- Weekly class times: one row per day and time (Mon=1 ... Sun=7). class.schedule keeps a text summary.
+CREATE TABLE IF NOT EXISTS class_session (
+  id serial PRIMARY KEY, institute_id int NOT NULL, class_id int NOT NULL,
+  weekday smallint NOT NULL CHECK (weekday BETWEEN 1 AND 7), starts time NOT NULL, ends time NOT NULL CHECK (ends > starts),
+  FOREIGN KEY (institute_id, class_id) REFERENCES class (institute_id, id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS class_session_class ON class_session (class_id, weekday, starts);
+
 CREATE TABLE IF NOT EXISTS attendance (
   institute_id int NOT NULL, student_id int NOT NULL, class_id int NOT NULL,
   day date NOT NULL, present boolean NOT NULL,
@@ -120,7 +127,7 @@ CREATE OR REPLACE VIEW invoice_balance WITH (security_invoker = true) AS
     ON p.invoice_id = i.id;
 
 DO $$ DECLARE t text; col text; BEGIN
-  FOREACH t IN ARRAY ARRAY['institute','app_user','student','class','enrolment','attendance','invoice','payment','message','plan_request'] LOOP
+  FOREACH t IN ARRAY ARRAY['institute','app_user','student','class','class_session','enrolment','attendance','invoice','payment','message','plan_request'] LOOP
     col := CASE WHEN t='institute' THEN 'id' ELSE 'institute_id' END;
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant ON %I', t);

@@ -1,4 +1,5 @@
 'use server';
+import { parseSlots, summary } from '@/lib/schedule';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -166,14 +167,17 @@ export async function importStudents(f: FormData) {
 export async function saveClass(f: FormData) {
   const u = await requireUser(), id = Number(str(f, 'id'));
   await done(id ? `/classes/${id}/edit` : '/classes/new', () => tenant(u.institute_id, async (q) => {
-    const v = [need(f, 'name', 'Name'), str(f, 'subject') || null, str(f, 'schedule') || null, cents(str(f, 'fee'))];
+    const sessions = parseSlots(str(f, 'sessions'));
+    const v = [need(f, 'name', 'Name'), str(f, 'subject') || null, summary(sessions) || null, cents(str(f, 'fee'))];
+    let cid = id;
     if (id) {
       const r = await q('UPDATE class SET name=$2,subject=$3,schedule=$4,fee_cents=$5,active=$6 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') === 'on']);
       if (!r.length) throw new UserError('Class not found');
-      return { to: `/classes/${id}`, msg: 'Saved' };
-    }
-    const [c] = await q('INSERT INTO class (institute_id,name,subject,schedule,fee_cents) VALUES ($1,$2,$3,$4,$5) RETURNING id', [u.institute_id, ...v]);
-    return { to: `/classes/${c.id}`, msg: 'Saved' };
+      await q('DELETE FROM class_session WHERE class_id=$1', [id]);
+    } else cid = (await q('INSERT INTO class (institute_id,name,subject,schedule,fee_cents) VALUES ($1,$2,$3,$4,$5) RETURNING id', [u.institute_id, ...v]))[0].id;
+    for (const s of sessions)
+      await q('INSERT INTO class_session (institute_id,class_id,weekday,starts,ends) VALUES ($1,$2,$3,$4,$5)', [u.institute_id, cid, s.weekday, s.starts, s.ends]);
+    return { to: `/classes/${cid}`, msg: 'Saved' };
   }));
 }
 export async function enrol(f: FormData) {

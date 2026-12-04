@@ -91,6 +91,9 @@ Manage clients from a shell with `DATABASE_URL` set:
 
 Optional: set `BILLING_NOTE` to your own payment instructions (bank details, WhatsApp number).
 
+## Class times
+Each class can have several weekly times. In **Add class / Edit class**, pick one or more days (or the Mon–Fri / Sat & Sun shortcuts), then a start and end time; add another row for a different time, e.g. Sat & Sun 8.00–10.30 AM plus Wed 4.00–6.00 PM. Overlapping times on the same day are refused. Times are stored in `class_session` (Mon=1 … Sun=7); `class.schedule` keeps a text summary. On **Attendance**, classes that meet on the chosen day are listed first with their time.
+
 ## Plan upgrade payments (request code, slip upload, n8n)
 
 How it works:

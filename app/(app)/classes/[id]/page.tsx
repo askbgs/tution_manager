@@ -4,14 +4,15 @@ import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { money, today } from '@/lib/util';
+import { DAYS, SESSIONS_SQL, span } from '@/lib/schedule';
 import { enrol } from '../../../actions';
 import { Icon } from '../../../icons';
 import { Avatar, grad } from '../../../student-ui';
 import { Empty, Field, Kpi, Notice, type SP } from '../../../ui';
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
-  const u = await requireUser(), { t } = await getT(), id = Number((await params).id) || 0;
+  const u = await requireUser(), { t, lang } = await getT(), id = Number((await params).id) || 0;
   const d = await tenant(u.institute_id, async (q) => ({
-    c: (await q('SELECT * FROM class WHERE id=$1', [id]))[0],
+    c: (await q(`SELECT c.*, ${SESSIONS_SQL('c')} AS sessions FROM class c WHERE c.id=$1`, [id]))[0],
     inside: await q(`SELECT s.id,s.name,s.parent_phone,e.fee_cents,
       (SELECT round(100.0*count(*) FILTER (WHERE a.present)/NULLIF(count(*),0)) FROM attendance a WHERE a.student_id=s.id AND a.class_id=$1 AND a.day > $2::date - 30) AS pct
       FROM enrolment e JOIN student s ON s.id=e.student_id WHERE e.class_id=$1 AND e.active ORDER BY s.name`, [id, today()]),
@@ -26,7 +27,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <section className="hero card">
       <div className="hero-main"><span className="ctile xl" style={{ background: grad(c.name) }}><Icon name="book" /></span>
         <div className="hero-txt"><div className="row"><h1>{c.name}</h1><span className={`badge ${c.active ? 'good' : ''}`}>{t(c.active ? 'Active' : 'Inactive')}</span></div>
-          <p className="muted">{[c.subject, c.schedule].filter(Boolean).join(' · ') || t('No schedule')}</p></div></div>
+          <p className="muted">{[c.subject, c.sessions.length ? '' : c.schedule].filter(Boolean).join(' · ') || (c.sessions.length ? '' : t('No schedule'))}</p>
+          {c.sessions.length > 0 && <div className="times">{c.sessions.map((s: any, i: number) => <span key={i} className="time"><b>{DAYS[lang][s.weekday - 1]}</b>{span(s)}</span>)}</div>}</div></div>
       <div className="hero-actions">
         <Link className="btn" href={`/attendance?class=${id}`}><Icon name="check" />{t('Mark attendance')}</Link>
         <Link className="btn secondary" href={`/classes/${id}/edit`}><Icon name="edit" />{t('Edit')}</Link>
