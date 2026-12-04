@@ -146,7 +146,7 @@ with sync_playwright() as p:
     check(api('pending')[1]['messages'] == [], 'claimed messages are not handed out twice')
     check(api('result', {'id': msgs[0]['id'], 'ok': True})[1]['updated'] == 1, 'result recorded')
     check(api('result', {'id': msgs[1]['id'], 'ok': False, 'error': 'provider rejected'})[1]['updated'] == 1, 'failure recorded')
-    a.goto(B + '/reminders'); check('n8n is connected' in a.inner_text('.conn'), 'connection status shown after n8n checks in'); check('Sent' in a.inner_text('.mlist') and 'Failed' in a.inner_text('.mlist'), 'message log'); shot(a, 'reminders')
+    a.goto(B + '/reminders'); check('Automate Workflow is connected' in a.inner_text('.conn') and 'n8n' not in a.inner_text('main'), 'connection status shown as Automate Workflow, no n8n on the client page'); check('Sent' in a.inner_text('.mlist') and 'Failed' in a.inner_text('.mlist'), 'message log'); shot(a, 'reminders')
     a.goto(B + '/reminders?status=failed'); check(a.locator('.mrow').count() == 1, 'reminder filter')
     check('Queued again' in submit(a, a.get_by_role('button', name='Retry')), 'retry failed message')
     api('pending')  # clear the queue
@@ -281,7 +281,7 @@ with sync_playwright() as p:
     lc.fill('[name=email]', 'b@test.lk'); lc.fill('[name=password]', temp); lc.click('main form button'); lc.wait_for_url(B + '/')
     check(len(temp) >= 10, 'password reset gives a temporary password that works'); lc.context.close()
     ad.fill('[name=note]', 'Pays on the 5th'); check(submit(ad, ad.get_by_role('button', name='Save note')) == 'Note saved', 'private note saved')
-    ad.goto(B + '/admin/automation'); check('n8n is connected' in ad.inner_text('.conn'), 'automation page shows the n8n connection')
+    ad.goto(B + '/admin/automation'); check('Automate Workflow is connected' in ad.inner_text('.conn'), 'automation page shows the n8n connection')
     check('reminders queued for' in submit(ad, ad.get_by_role('button', name='Queue due reminders now')), 'admin can queue reminders for all clients'); shot(ad, 'admin-automation')
     ad.goto(B + '/admin/settings'); ad.select_option('[name=signup_mode]', 'invite'); ad.fill('[name=invite_code]', 'PILOT2027'); ad.fill('[name=trial_days]', '21')
     ad.fill('[name=support_contact]', 'WhatsApp 077 000 0000'); ad.fill('[name=announcement]', 'Maintenance on Sunday 6am-7am')

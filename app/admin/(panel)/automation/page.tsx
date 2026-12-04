@@ -24,7 +24,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   return <><div className="phead"><div><h1>Automation</h1><p className="sub">The n8n workflow that sends reminders and absence alerts for every client</p></div>
       <div className="phead-actions"><form action={adminQueueNow}><button><Icon name="send" />Queue due reminders now</button></form></div></div>
     <Notice sp={await searchParams} />
-    <div className={`card conn ${ok ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8n.state === 'on' ? 'n8n is connected' : n8n.state === 'resting' ? 'n8n is resting until 7.00 AM' : 'n8n is not connected'}</b>
+    <div className={`card conn ${ok ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8n.state === 'on' ? 'Automate Workflow is connected' : n8n.state === 'resting' ? 'Automate Workflow is resting until 7.00 AM' : 'Automate Workflow is not connected'}</b>
       <small>{mins === null ? 'The workflow has never checked in: add the key credential in n8n, run it once, then publish it.' : `Last checked ${ago(mins)} · took ${d.a.last_claimed} messages last time${n8n.state === 'resting' ? ' · it sends from 7.00 AM to 8.00 PM' : ''}`}</small></div>
       {cfg.n8n_url ? <a href={cfg.n8n_url} target="_blank" rel="noopener noreferrer" className="btn secondary sm" style={{ marginLeft: 'auto' }}>Open workflow</a> : <Link href="/admin/settings" className="btn secondary sm" style={{ marginLeft: 'auto' }}>Add workflow link</Link>}</div>
     <div className="kpis">

@@ -29,7 +29,7 @@ export default async function Page() {
       <Kpi icon="clock" label="Plan requests" value={requests.length} tone={requests.length ? 'warn' : ''} foot={<small>{ending.length} trials end within 3 days</small>} />
       <Kpi icon="send" label="Messages, 24 hours" value={`${d.msg.sent} sent`} tone={d.msg.failed ? 'bad' : 'good'} foot={<small>{d.msg.failed} failed · {d.msg.waiting} waiting</small>} />
     </div>
-    <div className={`card conn ${n8nOk ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8n.state === 'on' ? 'n8n is connected' : n8n.state === 'resting' ? 'n8n is resting until 7.00 AM' : 'n8n is not connected'}</b>
+    <div className={`card conn ${n8nOk ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8n.state === 'on' ? 'Automate Workflow is connected' : n8n.state === 'resting' ? 'Automate Workflow is resting until 7.00 AM' : 'Automate Workflow is not connected'}</b>
       <small>{mins === null ? 'The workflow has never checked in: add the key credential in n8n, run it once, then publish it.' : `Last checked ${ago(mins)}${n8n.state === 'resting' ? ' · it sends from 7.00 AM to 8.00 PM' : ''}`}</small></div><Link href="/admin/automation" className="btn secondary sm" style={{ marginLeft: 'auto' }}>Automation</Link></div>
     <div className="two-col">
       <section className="card"><div className="card-head"><h2>Waiting for you</h2><Link href="/admin/clients?f=requested" className="small">All requests</Link></div>

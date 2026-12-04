@@ -19,13 +19,13 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
                     WHERE $1='all' OR m.status=$1 OR ($1='queued' AND m.status='sending') ORDER BY m.updated_at DESC, m.id DESC LIMIT 200`, [st]),
   }));
   const kind: Record<string, string> = { before: t('Fee due soon'), overdue: t('Fee overdue'), overdue7: t('Second reminder'), absent: t('Absence alert'), timetable: t('Class times'), timechange: t('Class time change') };
-  return <><PageHead title={t('Reminders')} sub={t('Messages to parents, sent by your n8n workflow')}>
+  return <><PageHead title={t('Reminders')} sub={t('Messages to parents, sent automatically')}>
       <form action={runReminders}><button><Icon name="send" />{t('Queue due reminders now')}</button></form></PageHead>
     <Notice sp={sp} />
     {(() => {
       const n8n = n8nState(d.seen), mins = n8n.mins, ok = n8n.ok;
-      return <div className={`card conn ${ok ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8n.state === 'on' ? t('n8n is connected') : n8n.state === 'resting' ? t('Messages go out again at 7.00 AM') : t('n8n is not connected')}</b>
-        <small>{mins === null ? t('The n8n workflow has not checked in yet. Import it, add the app address and key, then publish it.') : `${t('Last checked')} ${mins < 1 ? t('just now') : mins < 90 ? `${mins} ${t('min ago')}` : `${Math.round(mins / 60)} ${t('h ago')}`}${n8n.state === 'resting' ? ` · ${t('Messages are sent from 7.00 AM to 8.00 PM.')}` : ok ? '' : ` · ${t('Messages wait here until n8n checks in again.')}`}`}</small></div></div>;
+      return <div className={`card conn ${ok ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8n.state === 'on' ? t('Automate Workflow is connected') : n8n.state === 'resting' ? t('Messages go out again at 7.00 AM') : t('Automate Workflow is not connected')}</b>
+        <small>{mins === null ? t('Automate Workflow has not started yet. Messages wait here until it does.') : `${t('Last checked')} ${mins < 1 ? t('just now') : mins < 90 ? `${mins} ${t('min ago')}` : `${Math.round(mins / 60)} ${t('h ago')}`}${n8n.state === 'resting' ? ` · ${t('Messages are sent from 7.00 AM to 8.00 PM.')}` : ok ? '' : ` · ${t('Messages wait here until Automate Workflow is running again.')}`}`}</small></div></div>;
     })()}
     <div className="kpis">
       <Kpi icon="clock" label={t('Waiting')} value={d.c.queued} tone="" /><Kpi icon="send" label={t('Sent')} value={d.c.sent} tone="good" /><Kpi icon="alert" label={t('Failed')} value={d.c.failed} tone={d.c.failed ? 'bad' : ''} />
