@@ -91,6 +91,29 @@ Manage clients from a shell with `DATABASE_URL` set:
 
 Optional: set `BILLING_NOTE` to your own payment instructions (bank details, WhatsApp number).
 
+## Platform admin (for you)
+
+A separate admin area at `/admin` with its own login. Client logins cannot open it and admin logins cannot open a client's app.
+
+Create your admin account once (password at least 10 characters):
+
+    ADMIN_PASSWORD='choose-a-strong-one' node scripts/admin.mjs create you@example.com "Your Name"
+
+Then sign in at `/admin/login`. It has:
+
+- **Dashboard**: clients, paid and trial counts, monthly revenue (MRR), payments in the last 30 days, plan requests,
+  trials ending soon, message results and the n8n connection, and recent admin activity.
+- **Clients**: search and filters (trial, paid, requested, ended, paused). Each client page shows usage and lets you
+  activate or extend a plan with the payment received (amount, method, slip reference), change the trial end date,
+  pause or resume the account, reset a user's password (a temporary password is shown once), and keep a private note.
+  Every change is recorded in the activity log.
+- **Automation**: n8n connection, sent/failed/waiting by channel, failed messages across all clients, retry failed,
+  release stuck messages, queue due reminders now, and the endpoints n8n calls. Set `APP_URL` to show your address.
+- **Settings**: sign-up open, invite-code only or closed; trial length; payment instructions and support contact shown
+  to owners; an announcement shown at the top of every client's app; the n8n workflow link; and admin accounts.
+
+A paused client sees a "contact support" screen, nothing is sent for them, and their data is kept.
+
 ## Tests
 
 Needs Python Playwright and a running app on an empty database:
@@ -99,5 +122,5 @@ Needs Python Playwright and a running app on an empty database:
 
 ## Not in this version
 
-Online payments and automatic renewal, an admin web page for plans, parent portal, exam marks, Sinhala, direct .xlsx import (save as CSV UTF-8), subscription billing for your own customers, password reset, offline use.
+Online payments and automatic renewal, editing plan prices from the admin area, parent portal, exam marks, Sinhala, direct .xlsx import (save as CSV UTF-8), subscription billing for your own customers, password reset, offline use.
 The login attempt limit is kept in memory, so it resets on restart and is per server instance.

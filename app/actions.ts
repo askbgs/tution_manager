@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { system, tenant, type Q } from '@/lib/db';
 import { checkPassword, hashPassword, requireUser, startSession } from '@/lib/auth';
 import { assertActive, done, errorText, need, str } from '@/lib/action';
+import { getSettings } from '@/lib/settings';
 import { addDays, assertStaffRoom, assertStudentRoom, PAID, PLANS, smsUsed, SMS_OVER, smsUnits } from '@/lib/plans';
 import { cents, DISTRICTS, isDate, parseCsv, phone, today, UserError } from '@/lib/util';
 import { queue, queueFeeReminders } from '@/lib/reminders';
@@ -22,11 +23,15 @@ export async function signup(f: FormData) {
     // At most 3 new institutes (trials) per network address per day.
     const ip = await clientIp(), recent = (signups.get(ip) ?? []).filter((t) => t > Date.now() - 864e5);
     if (recent.length >= 3) throw new UserError('Too many new accounts from this network today. Please contact us to start another trial.');
+    const cfg = await getSettings();
+    if (cfg.signup_mode === 'closed') throw new UserError('New sign-ups are closed at the moment.' + (cfg.support_contact ? ` Contact ${cfg.support_contact}.` : ''));
+    if (cfg.signup_mode === 'invite' && (!cfg.invite_code || str(f, 'invite').toLowerCase() !== cfg.invite_code.toLowerCase())) throw new UserError('Enter a valid invite code');
+    const days = Math.min(60, Math.max(1, Number(cfg.trial_days) || 14));
     const name = need(f, 'name', 'Your name'), inst = need(f, 'institute', 'Institute name'), district = str(f, 'district');
     if (!DISTRICTS.includes(district)) throw new UserError('Choose a district');
     const mail = email(str(f, 'email')), hash = hashPassword(password(String(f.get('password') ?? '')));
     id = await system(async (q) => {
-      const [i] = await q('INSERT INTO institute (name,district,plan,trial_ends) VALUES ($1,$2,$3,$4) RETURNING id', [inst, district, 'trial', addDays(today(), 14)]);
+      const [i] = await q('INSERT INTO institute (name,district,plan,trial_ends) VALUES ($1,$2,$3,$4) RETURNING id', [inst, district, 'trial', addDays(today(), days)]);
       const [u] = await q("INSERT INTO app_user (institute_id,name,email,password_hash,role) VALUES ($1,$2,$3,$4,'owner') RETURNING id", [i.id, name, mail, hash]);
       return u.id;
     });
@@ -47,7 +52,7 @@ export async function login(f: FormData) {
     attempts.set(k, { n: a && a.until > Date.now() ? a.n + 1 : 1, until: Date.now() + 9e5 });
     redirect('/login?err=' + encodeURIComponent('Wrong email or password'));
   }
-  attempts.delete(k); await startSession(u.id); redirect('/');
+  attempts.delete(k); await system((q) => q('UPDATE app_user SET last_login_at=now() WHERE id=$1', [u.id])); await startSession(u.id); redirect('/');
 }
 export async function logout() { (await cookies()).delete('session'); redirect('/login'); }
 export async function updateProfile(f: FormData) {

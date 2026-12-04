@@ -137,6 +137,8 @@ const ta: Record<string, string> = {
   'After you choose a plan, we contact you with bank transfer details. Your plan is activated as soon as payment is received.': 'திட்டத்தைத் தெரிவு செய்த பின் வங்கி விவரங்களுடன் தொடர்புகொள்வோம். பணம் கிடைத்ததும் திட்டம் செயல்படுத்தப்படும்.',
   'Pay yearly and get 12 months for the price of 10. A one-time setup fee of LKR 5,000 covers data import and training, and is waived on yearly plans.': 'வருடாந்தம் செலுத்தினால் 10 மாதக் கட்டணத்தில் 12 மாதங்கள். ஒருமுறை அமைப்புக் கட்டணம் LKR 5,000 (வருடாந்தத் திட்டங்களுக்கு இல்லை).',
   'Your students, fees and records are safe.': 'உங்கள் மாணவர்கள், கட்டணங்கள், பதிவுகள் பாதுகாப்பாக உள்ளன.',
+  'New sign-ups are closed at the moment.': 'புதிய பதிவுகள் தற்போது மூடப்பட்டுள்ளன.', 'Start your free trial': 'இலவச சோதனையைத் தொடங்குங்கள்', days: 'நாட்கள்', 'No payment needed.': 'கட்டணம் தேவையில்லை.',
+  'Invite code': 'அழைப்புக் குறியீடு', 'Your account is paused': 'உங்கள் கணக்கு இடைநிறுத்தப்பட்டுள்ளது', 'Please contact support.': 'உதவிக்கு எங்களைத் தொடர்புகொள்ளுங்கள்.', Questions: 'கேள்விகள்',
   'Nothing here yet.': 'இன்னும் எதுவும் இல்லை.',
 };
 export async function getT() {

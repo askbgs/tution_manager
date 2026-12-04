@@ -8,10 +8,11 @@ import { Icon } from '../icons';
 import { Crumb, SideNav, TabBar, type L } from '../nav';
 import { UserMenu } from '../user-menu';
 import { loadStatus } from '@/lib/plans';
+import { getSettings } from '@/lib/settings';
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const u = await requireUser({ allowEnded: true }), { t, lang } = await getT();
   const [[{ failed }], plan] = await tenant(u.institute_id, async (q) => [await q("SELECT count(*)::int AS failed FROM message WHERE status='failed'"), await loadStatus(q, u.institute_id)] as const);
-  const owner = u.role === 'owner';
+  const owner = u.role === 'owner', cfg = await getSettings();
   const l = (href: string, label: string, icon: string, badge?: number): L => ({ href, label: t(label), icon, badge });
   const groups = [
     { title: t('Overview'), links: [l('/', 'Dashboard', 'home'), l('/reports', 'Reports', 'chart')] },
@@ -42,6 +43,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
             l={{ account: t('Account'), language: lang === 'ta' ? 'English' : 'தமிழ்', signOut: t('Sign out') }} />
         </div>
       </header>
+      {cfg.announcement && <div className="planbar announce"><Icon name="bell" /><span>{cfg.announcement}</span></div>}
       {plan.active && (plan.trial || plan.daysLeft <= 5) && <div className={`planbar ${plan.daysLeft <= 3 ? 'warn' : ''}`}>
         <Icon name={plan.trial ? 'clock' : 'alert'} /><span>{plan.trial ? t('Free trial') : `${plan.plan.name} ${t('plan')}`}: <b>{plan.daysLeft === 0 ? t('ends today') : `${plan.daysLeft} ${plan.daysLeft === 1 ? t('day left') : t('days left')}`}</b></span>
         {owner ? <Link href="/billing" className="btn sm">{plan.trial ? t('Choose a plan') : t('Renew')}</Link> : null}</div>}

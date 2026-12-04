@@ -76,6 +76,22 @@ ALTER TABLE institute ADD COLUMN IF NOT EXISTS requested_plan text CHECK (reques
 ALTER TABLE institute ADD COLUMN IF NOT EXISTS requested_at timestamptz;
 ALTER TABLE message ADD COLUMN IF NOT EXISTS sms_units int NOT NULL DEFAULT 0;
 
+-- Platform admin (you): accounts, settings, payments received, and an audit log. Never visible to clients.
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS suspended boolean NOT NULL DEFAULT false;
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS admin_note text;
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS last_login_at timestamptz;
+CREATE TABLE IF NOT EXISTS platform_admin (
+  id serial PRIMARY KEY, name text NOT NULL, email text NOT NULL UNIQUE, password_hash text NOT NULL,
+  active boolean NOT NULL DEFAULT true, last_login_at timestamptz, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS platform_setting (key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS billing_record (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE, plan text NOT NULL, months int NOT NULL,
+  amount_cents bigint NOT NULL CHECK (amount_cents >= 0), method text NOT NULL, reference text, paid_until date NOT NULL,
+  admin_id int REFERENCES platform_admin, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS admin_log (
+  id serial PRIMARY KEY, admin_id int REFERENCES platform_admin, institute_id int REFERENCES institute ON DELETE CASCADE,
+  action text NOT NULL, detail text, created_at timestamptz NOT NULL DEFAULT now());
+
 -- One row: when the n8n workflow last called the app, so the Reminders page can show it is connected.
 CREATE TABLE IF NOT EXISTS automation_status (
   id int PRIMARY KEY DEFAULT 1 CHECK (id = 1), last_seen timestamptz, last_claimed int NOT NULL DEFAULT 0);
@@ -100,3 +116,5 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO tcm_app;
 -- Plan and end dates can only be changed by the admin script, never through the app's role.
 REVOKE INSERT, UPDATE, DELETE ON institute FROM tcm_app;
 GRANT UPDATE (name, phone, due_day, remind_before, receipt_seq, requested_plan, requested_at) ON institute TO tcm_app;
+REVOKE ALL ON platform_admin, platform_setting, billing_record, admin_log FROM tcm_app;
+REVOKE UPDATE (last_login_at) ON app_user FROM tcm_app;

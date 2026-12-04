@@ -1,0 +1,14 @@
+import { redirect } from 'next/navigation';
+import { currentAdmin } from '@/lib/admin-auth';
+import { adminLogin } from '../actions';
+import { Field, Notice, type SP } from '../../ui';
+export const metadata = { title: 'Admin · Tuition Class Manager', robots: { index: false } };
+export default async function Page({ searchParams }: { searchParams: SP }) {
+  if (await currentAdmin()) redirect('/admin');
+  return <main className="admin alogin"><div className="auth-box"><span className="logo alogo">A</span><h1>Platform admin</h1><p className="sub">Tuition Class Manager</p>
+    <Notice sp={await searchParams} />
+    <form action={adminLogin} className="card aform">
+      <Field label="Email"><input name="email" type="email" autoComplete="username" required /></Field>
+      <Field label="Password"><input name="password" type="password" autoComplete="current-password" required /></Field>
+      <button>Sign in</button></form></div></main>;
+}

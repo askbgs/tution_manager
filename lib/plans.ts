@@ -9,19 +9,19 @@ export const PAID: PlanKey[] = ['teacher', 'institute', 'centre'];
 export const TRIAL_DAYS = data.trialDays;
 
 /** SQL condition: the institute (alias i) has a running trial or paid plan on date $n. */
-export const activeSql = (n: number) => `(CASE WHEN i.plan='trial' THEN i.trial_ends ELSE i.paid_until END) >= $${n}::date`;
+export const activeSql = (n: number) => `(NOT i.suspended AND (CASE WHEN i.plan='trial' THEN i.trial_ends ELSE i.paid_until END) >= $${n}::date)`;
 
 export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
 const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
-export type Status = { key: PlanKey; plan: Plan; end: string | null; daysLeft: number; active: boolean; trial: boolean; requested: PlanKey | null };
-export function status(i: { plan: PlanKey; trial_ends: string; paid_until: string | null; requested_plan: PlanKey | null }): Status {
+export type Status = { key: PlanKey; plan: Plan; end: string | null; daysLeft: number; active: boolean; trial: boolean; requested: PlanKey | null; suspended: boolean };
+export function status(i: { plan: PlanKey; trial_ends: string; paid_until: string | null; requested_plan: PlanKey | null; suspended?: boolean }): Status {
   const trial = i.plan === 'trial', end = trial ? i.trial_ends : i.paid_until;
   const daysLeft = end ? daysBetween(today(), end) : -1;
-  return { key: i.plan, plan: PLANS[i.plan], end, daysLeft, active: !!end && end >= today(), trial, requested: i.requested_plan };
+  return { key: i.plan, plan: PLANS[i.plan], end, daysLeft, active: !i.suspended && !!end && end >= today(), trial, requested: i.requested_plan, suspended: !!i.suspended };
 }
 export async function loadStatus(q: Q, instituteId: number) {
-  const [i] = await q('SELECT plan,trial_ends,paid_until,requested_plan FROM institute WHERE id=$1', [instituteId]);
+  const [i] = await q('SELECT plan,trial_ends,paid_until,requested_plan,suspended FROM institute WHERE id=$1', [instituteId]);
   return status(i);
 }
 

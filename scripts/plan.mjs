@@ -28,11 +28,13 @@ try {
     if (n > plan.students) console.warn(`Warning: ${n} active students, the ${plan.name} plan allows ${plan.students}. They cannot add more until some are made inactive.`);
     const r = await c.query(`UPDATE institute SET plan=$2, paid_until=(CASE WHEN plan=$2 THEN GREATEST(COALESCE(paid_until, $3::date), $3::date) ELSE $3::date END + make_interval(months => $4))::date,
       requested_plan=NULL, requested_at=NULL WHERE id=$1 RETURNING name, plan, paid_until`, [i.id, a, today, months]);
+    await c.query("INSERT INTO admin_log (institute_id, action, detail) VALUES ($1, 'Plan activated', $2)", [i.id, `${plan.name}, ${months} month(s), until ${r.rows[0].paid_until} (command line)`]);
     console.log(`${r.rows[0].name}: ${plan.name} plan active until ${r.rows[0].paid_until}`);
   } else if (cmd === 'trial') {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(a ?? '')) throw new Error('Give the new trial end date as YYYY-MM-DD');
     const i = await inst();
     await c.query("UPDATE institute SET plan='trial', trial_ends=$2, paid_until=NULL WHERE id=$1", [i.id, a]);
+    await c.query("INSERT INTO admin_log (institute_id, action, detail) VALUES ($1, 'Trial end changed', $2)", [i.id, `${a} (command line)`]);
     console.log(`${i.name}: trial ends ${a}`);
   } else {
     console.log('Usage: node scripts/plan.mjs list | set <owner-email> <teacher|institute|centre> [months] | trial <owner-email> <YYYY-MM-DD>');

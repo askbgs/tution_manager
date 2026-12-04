@@ -534,3 +534,30 @@ body:has(.dlg[open]){overflow:hidden}
 .paynote{display:flex;gap:14px;align-items:flex-start}.paynote p{margin:4px 0 0;font-size:14px}
 @media (max-width:860px){.planhero{grid-template-columns:minmax(0,1fr)}}
 .lock-inline{display:flex;gap:14px;align-items:center;border-color:color-mix(in srgb,#ef4444 40%,var(--line));background:color-mix(in srgb,#ef4444 5%,var(--card))}.lock-inline p{margin:4px 0 0}
+.planbar.announce{background:color-mix(in srgb,#8b5cf6 9%,var(--card));border-color:color-mix(in srgb,#8b5cf6 30%,var(--line))}.planbar.announce svg{color:#7c3aed}
+
+/* ===== platform admin ===== */
+.admin{min-height:100vh;--brand:#4f46e5;--brand-2:#8b5cf6;--brand-soft:#eef2ff}
+@media (prefers-color-scheme:dark){.admin{--brand:#818cf8;--brand-2:#6366f1;--brand-soft:#1e1b4b}}
+.admin ~ .lang{display:none}
+.abar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:16px;padding:10px 20px;background:linear-gradient(90deg,#1e1b4b,#312e81);color:#fff;flex-wrap:wrap}
+.abrand{display:flex;align-items:center;gap:10px;color:#fff;text-decoration:none}.abrand b{display:block;line-height:1.2}.abrand small{color:#c7d2fe;font-size:11.5px}
+.alogo{background:linear-gradient(135deg,#818cf8,#c084fc)!important;box-shadow:0 4px 14px rgba(129,140,248,.45)}
+.anav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;flex:1}
+.anav a{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;color:#c7d2fe;text-decoration:none;font-weight:600;font-size:14px;white-space:nowrap}
+.anav a:hover{background:rgba(255,255,255,.08);color:#fff}.anav a.on{background:rgba(255,255,255,.14);color:#fff}.anav svg{width:17px;height:17px}
+.aright{display:flex;align-items:center;gap:10px}.aname{color:#e0e7ff;font-size:14px;font-weight:600}
+.aright .iconbtn{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.18);color:#e0e7ff}
+.admin .content{max-width:1200px}
+.alogin{display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 20% 0%,#c7d2fe55,transparent 50%),var(--bg)}
+.alogin .aform{padding:24px}.alogin .auth-box .logo{width:52px;height:52px;font-size:22px;border-radius:14px;margin-bottom:16px}
+.alog{list-style:none;margin:0;padding:0}.alog li{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.alog li:last-child{border:0}.alog small{margin-left:auto}.alog code{font-size:13px;overflow-wrap:anywhere}
+.aclients .plist-head,.aclients .prow{grid-template-columns:minmax(220px,1.6fr) minmax(170px,1.2fr) 110px 170px 24px}
+.temppw{font-size:13px}.temppw code{background:var(--brand-soft);color:var(--brand);padding:3px 8px;border-radius:6px;font-weight:700;font-size:14px}
+textarea{font:inherit;color:var(--ink);padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--input);resize:vertical;width:100%}
+@media (max-width:860px){.aclients .prow{grid-template-areas:"who go" "chips chips" "contact due"}.aname{display:none}.abar{padding:10px 12px}.anav{order:3;flex-basis:100%}}
+.aclients .stu svg{width:15px;height:15px;color:var(--muted)}
+@media (max-width:860px){.aclients .prow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who go" "chips chips" "stu seen"}
+  .aclients .who{grid-area:who}.aclients .chips{grid-area:chips}.aclients .stu{grid-area:stu}.aclients .seen{grid-area:seen;justify-content:flex-end}.aclients .go{grid-area:go}}
+.aright{margin-left:auto}
