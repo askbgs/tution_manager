@@ -1,0 +1,43 @@
+import { redirect } from 'next/navigation';
+import { requireUser } from '@/lib/auth';
+import { tenant } from '@/lib/db';
+import { getT } from '@/lib/i18n';
+import { loadStatus, PAID, PLANS, priceText, usage } from '@/lib/plans';
+import { requestPlan } from '../../actions';
+import { Icon } from '../../icons';
+import { Notice, PageHead, type SP } from '../../ui';
+export default async function Page({ searchParams }: { searchParams: SP }) {
+  const u = await requireUser({ allowEnded: true }), { t } = await getT();
+  const { s, use } = await tenant(u.institute_id, async (q) => ({ s: await loadStatus(q, u.institute_id), use: await usage(q, u.institute_id) }));
+  const meters: [string, string, number, number | null][] = [['users', t('Active students'), use.students, s.plan.students], ['user', t('Staff logins'), use.staff, s.plan.staff], ['send', t('SMS units this month'), use.sms, s.plan.sms]];
+  const state = !s.active ? `${t('Ended on')} ${s.end}` : s.trial ? `${s.daysLeft} ${t('days left')} · ${t('ends')} ${s.end}` : `${t('Active until')} ${s.end}`;
+  const features = (k: (typeof PAID)[number]) => { const p = PLANS[k]; return [`${t('Up to')} ${p.students} ${t('active students')}`, p.staff === null ? t('Unlimited staff logins') : p.staff === 1 ? t('Owner login only') : `${p.staff} ${t('staff logins')}`, `${p.sms.toLocaleString('en')} ${t('SMS units a month')}`, t('WhatsApp and email reminders'), t('Attendance, fees, receipts, reports')]; };
+  if (u.role !== 'owner') return s.active ? redirect('/') : <div className="card lock"><span className="empty-ico"><Icon name="clock" /></span>
+    <h1>{s.trial ? t('Your free trial has ended') : t('Your plan has ended')}</h1>
+    <p className="muted">{t('Your students, fees and records are safe.')}</p><p><b>{t('Please ask the institute owner to renew the plan.')}</b></p></div>;
+  return <><PageHead title={t('Plan & billing')} sub={t('Your plan, what you are using, and how to upgrade')} />
+    <Notice sp={await searchParams} />
+    {!s.active && <div className="card lock-inline"><span className="empty-ico"><Icon name="clock" /></span><div><b>{s.trial ? t('Your free trial has ended') : t('Your plan has ended')}</b>
+      <p className="muted">{t('Your students, fees and records are safe. Choose a plan to continue using the app.')}</p></div></div>}
+    <section className={`card planhero ${s.active ? '' : 'ended'}`}>
+      <div><small className="muted">{t('Current plan')}</small><h2>{s.plan.name} {s.trial && <span className="badge info">{t('Free trial')}</span>}</h2>
+        <p className={s.active ? 'muted' : 'danger-text'}><Icon name="clock" /> {state}</p>
+        {s.requested && <p className="badge warn">{t('Requested')}: {PLANS[s.requested].name} · {t('we will contact you')}</p>}</div>
+      <div className="meters">{meters.map(([icon, label, used, max]) => { const pct = max === null ? 0 : Math.min(100, Math.round((100 * used) / max));
+        return <div key={label} className="meter"><div className="bl"><span><Icon name={icon} />{label}</span><b>{used} / {max === null ? '∞' : max}</b></div>
+          <span className={`hbar ${pct >= 90 ? 'warnbar' : ''}`}><i style={{ width: `${pct}%` }} /></span></div>; })}</div>
+    </section>
+    <h2>{t('Plans')}</h2>
+    <div className="plans">{PAID.map((k) => { const p = PLANS[k], cur = !s.trial && s.key === k, pop = k === 'institute', fits = use.students <= p.students && (p.staff === null || use.staff <= p.staff);
+      return <div key={k} className={`card plan ${pop ? 'pop' : ''} ${cur ? 'cur' : ''}`}>
+        {pop && <span className="plan-tag">{t('Most popular')}</span>}
+        <h3>{p.name}</h3><div className="price">{priceText(p)}<small> / {t('month')}</small></div>
+        <ul>{features(k).map((x) => <li key={x}><Icon name="check" />{x}</li>)}</ul>
+        {cur ? <span className="badge good big">{t('Current plan')}</span> : s.requested === k ? <span className="badge warn big">{t('Requested')}</span> :
+          <form action={requestPlan}><input type="hidden" name="plan" value={k} /><button className={pop ? '' : 'secondary'} disabled={!fits} title={fits ? '' : t('You have more students or staff than this plan allows')}>{t('Choose')} {p.name}</button></form>}
+        {!fits && !cur && <small className="muted">{t('You have more students or staff than this plan allows')}</small>}
+      </div>; })}</div>
+    <section className="card paynote"><span className="lico"><Icon name="wallet" /></span><div><b>{t('How payment works')}</b>
+      <p className="muted">{process.env.BILLING_NOTE || t('After you choose a plan, we contact you with bank transfer details. Your plan is activated as soon as payment is received.')}</p>
+      <p className="muted">{t('Pay yearly and get 12 months for the price of 10. A one-time setup fee of LKR 5,000 covers data import and training, and is waived on yearly plans.')}</p></div></section></>;
+}

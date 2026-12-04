@@ -4,26 +4,33 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { system, tenant, type Q } from '@/lib/db';
 import { checkPassword, hashPassword, requireUser, startSession } from '@/lib/auth';
-import { done, errorText, need, str } from '@/lib/action';
+import { assertActive, done, errorText, need, str } from '@/lib/action';
+import { addDays, assertStaffRoom, assertStudentRoom, PAID, PLANS, smsUsed, SMS_OVER, smsUnits } from '@/lib/plans';
 import { cents, DISTRICTS, isDate, parseCsv, phone, today, UserError } from '@/lib/util';
 import { queue, queueFeeReminders } from '@/lib/reminders';
 
-const attempts = new Map<string, { n: number; until: number }>();
+const attempts = new Map<string, { n: number; until: number }>(), signups = new Map<string, number[]>();
+/** The address added by the hosting proxy is the last one in X-Forwarded-For; earlier entries can be faked by the client. */
+async function clientIp() { const h = await headers(); return (h.get('x-forwarded-for') ?? '').split(',').map((x) => x.trim()).filter(Boolean).pop() || h.get('x-real-ip') || 'local'; }
 const email = (v: string) => { v = v.toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new UserError('Enter a valid email address'); return v; };
 const password = (v: string) => { if (v.length < 8 || v.length > 200) throw new UserError('Password needs at least 8 characters'); return v; };
-const owner = async () => { const u = await requireUser(); if (u.role !== 'owner') throw new UserError('Only the owner can do this'); return u; };
+const owner = async (allowEnded = false) => { const u = await requireUser({ allowEnded }); if (u.role !== 'owner') throw new UserError('Only the owner can do this'); return u; };
 
 export async function signup(f: FormData) {
   let id = 0;
   try {
+    // At most 3 new institutes (trials) per network address per day.
+    const ip = await clientIp(), recent = (signups.get(ip) ?? []).filter((t) => t > Date.now() - 864e5);
+    if (recent.length >= 3) throw new UserError('Too many new accounts from this network today. Please contact us to start another trial.');
     const name = need(f, 'name', 'Your name'), inst = need(f, 'institute', 'Institute name'), district = str(f, 'district');
     if (!DISTRICTS.includes(district)) throw new UserError('Choose a district');
     const mail = email(str(f, 'email')), hash = hashPassword(password(String(f.get('password') ?? '')));
     id = await system(async (q) => {
-      const [i] = await q('INSERT INTO institute (name,district) VALUES ($1,$2) RETURNING id', [inst, district]);
+      const [i] = await q('INSERT INTO institute (name,district,plan,trial_ends) VALUES ($1,$2,$3,$4) RETURNING id', [inst, district, 'trial', addDays(today(), 14)]);
       const [u] = await q("INSERT INTO app_user (institute_id,name,email,password_hash,role) VALUES ($1,$2,$3,$4,'owner') RETURNING id", [i.id, name, mail, hash]);
       return u.id;
     });
+    signups.set(ip, [...recent, Date.now()]);
   } catch (e: any) {
     const m = e instanceof UserError ? e.message : e?.code === '23505' ? 'That email is already registered' : (console.error(e), 'Could not create the account');
     redirect('/signup?err=' + encodeURIComponent(m));
@@ -32,7 +39,7 @@ export async function signup(f: FormData) {
 }
 export async function login(f: FormData) {
   const mail = str(f, 'email').toLowerCase();
-  const ip = (await headers()).get('x-forwarded-for') ?? 'local', k = `${ip}|${mail}`;
+  const ip = await clientIp(), k = `${ip}|${mail}`;
   const a = attempts.get(k);
   if (a && a.n >= 5 && a.until > Date.now()) redirect('/login?err=' + encodeURIComponent('Too many attempts. Wait 15 minutes.'));
   const [u] = await system((q) => q('SELECT id,password_hash FROM app_user WHERE email=$1 AND active', [mail]));
@@ -43,6 +50,35 @@ export async function login(f: FormData) {
   attempts.delete(k); await startSession(u.id); redirect('/');
 }
 export async function logout() { (await cookies()).delete('session'); redirect('/login'); }
+export async function updateProfile(f: FormData) {
+  const u = await requireUser({ allowEnded: true });
+  await done('/profile', async () => {
+    const name = need(f, 'name', 'Name');
+    await tenant(u.institute_id, (q) => q('UPDATE app_user SET name=$2 WHERE id=$1', [u.id, name]));
+    return 'Profile saved';
+  }, { allowEnded: true });
+}
+export async function changePassword(f: FormData) {
+  const u = await requireUser({ allowEnded: true });
+  await done('/profile', async () => {
+    const cur = String(f.get('current') ?? ''), next = password(String(f.get('password') ?? ''));
+    if (next !== String(f.get('confirm') ?? '')) throw new UserError('The new passwords do not match');
+    await tenant(u.institute_id, async (q) => {
+      const [r] = await q('SELECT password_hash FROM app_user WHERE id=$1', [u.id]);
+      if (!r || !checkPassword(cur.slice(0, 200), r.password_hash)) throw new UserError('Current password is wrong');
+      await q('UPDATE app_user SET password_hash=$2 WHERE id=$1', [u.id, hashPassword(next)]);
+    });
+    return 'Password changed';
+  }, { allowEnded: true });
+}
+export async function requestPlan(f: FormData) {
+  await done('/billing', async () => {
+    const u = await owner(true), plan = str(f, 'plan') as (typeof PAID)[number];
+    if (!PAID.includes(plan)) throw new UserError('Choose a plan');
+    await tenant(u.institute_id, (q) => q('UPDATE institute SET requested_plan=$2, requested_at=now() WHERE id=$1', [u.institute_id, plan]));
+    return `Request sent for the ${PLANS[plan].name} plan. We will contact you with payment details and activate it.`;
+  }, { allowEnded: true });
+}
 export async function setLang(f: FormData) {
   (await cookies()).set('lang', str(f, 'lang') === 'ta' ? 'ta' : 'en', { path: '/', maxAge: 31536000 });
   revalidatePath('/', 'layout');
@@ -60,10 +96,13 @@ export async function saveStudent(f: FormData) {
   await done(id ? `/students/${id}/edit` : '/students/new', () => tenant(u.institute_id, async (q) => {
     const v = studentValues(f);
     if (id) {
+      const [was] = await q('SELECT active FROM student WHERE id=$1', [id]);
+      if (was && !was.active && f.get('active') === 'on') await assertStudentRoom(q, u.institute_id);
       const r = await q('UPDATE student SET name=$2,parent_name=$3,parent_phone=$4,parent_email=$5,channel=$6,language=$7,consent=$8,active=$9 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') === 'on']);
       if (!r.length) throw new UserError('Student not found');
       return { to: `/students/${id}`, msg: 'Saved' };
     }
+    await assertStudentRoom(q, u.institute_id);
     const [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v]);
     return { to: `/students/${s.id}`, msg: 'Student added' };
   }));
@@ -73,7 +112,8 @@ export async function createStudent(f: FormData): Promise<{ error: string }> {
   const u = await requireUser();
   let id: number;
   try {
-    id = await tenant(u.institute_id, async (q) => (await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...studentValues(f)]))[0].id);
+    await assertActive();
+    id = await tenant(u.institute_id, async (q) => (await assertStudentRoom(q, u.institute_id), await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...studentValues(f)]))[0].id);
   } catch (e) { return { error: errorText(e) }; }
   revalidatePath('/', 'layout');
   redirect(`/students/${id}?ok=${encodeURIComponent('Student added')}`);
@@ -98,7 +138,9 @@ export async function importStudents(f: FormData) {
         try { v = studentValues(form); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message}. Nothing was imported.`); }
         let [s] = await q('SELECT id FROM student WHERE lower(name)=lower($1) AND parent_phone IS NOT DISTINCT FROM $2', [v[0], v[2]]);
         if (s) skipped++;
-        else { [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v]); added++; }
+        else {
+          try { await assertStudentRoom(q, u.institute_id); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message} Nothing was imported.`); }
+          [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v]); added++; }
         if (get('class')) {
           const [c] = await q('SELECT id FROM class WHERE lower(name)=lower($1)', [get('class')]);
           if (!c) throw new UserError(`Row ${i + 2}: class "${get('class')}" does not exist. Nothing was imported.`);
@@ -191,7 +233,17 @@ export async function runReminders() {
 }
 export async function retryMessage(f: FormData) {
   const u = await requireUser();
-  await done('/reminders', async () => { await tenant(u.institute_id, (q) => q("UPDATE message SET status='queued', error=NULL, updated_at=now() WHERE id=$1 AND (status='failed' OR status='sending' AND updated_at < now() - interval '10 minutes')", [Number(str(f, 'id'))])); return 'Queued again'; });
+  await done('/reminders', async () => {
+    await tenant(u.institute_id, async (q) => {
+      const id = Number(str(f, 'id')), [m] = await q('SELECT channel, sms_units FROM message WHERE id=$1', [id]);
+      if (m?.channel === 'sms') {
+        const [i] = await q('SELECT plan FROM institute');
+        if ((await smsUsed(q, u.institute_id, id)) + m.sms_units > PLANS[i.plan as keyof typeof PLANS].sms) throw new UserError(`${SMS_OVER} for this month. Choose a bigger plan on the Plan & billing page.`);
+      }
+      await q("UPDATE message SET status='queued', error=NULL, updated_at=now() WHERE id=$1 AND (status='failed' OR status='sending' AND updated_at < now() - interval '10 minutes')", [id]);
+    });
+    return 'Queued again';
+  });
 }
 export async function saveSettings(f: FormData) {
   await done('/settings', async () => {
@@ -204,13 +256,17 @@ export async function addStaff(f: FormData) {
   await done('/settings', async () => {
     const u = await owner();
     const v = [u.institute_id, need(f, 'name', 'Name'), email(str(f, 'email')), hashPassword(password(String(f.get('password') ?? '')))];
-    await tenant(u.institute_id, (q) => q("INSERT INTO app_user (institute_id,name,email,password_hash,role) VALUES ($1,$2,$3,$4,'staff')", v));
+    await tenant(u.institute_id, async (q) => { await assertStaffRoom(q, u.institute_id); await q("INSERT INTO app_user (institute_id,name,email,password_hash,role) VALUES ($1,$2,$3,$4,'staff')", v); });
     return 'Staff added';
   });
 }
 export async function toggleStaff(f: FormData) {
   await done('/settings', async () => {
     const u = await owner();
-    await tenant(u.institute_id, (q) => q("UPDATE app_user SET active=NOT active WHERE id=$1 AND role='staff'", [Number(str(f, 'id'))]));
+    await tenant(u.institute_id, async (q) => {
+      const [s] = await q("SELECT active FROM app_user WHERE id=$1 AND role='staff'", [Number(str(f, 'id'))]);
+      if (s && !s.active) await assertStaffRoom(q, u.institute_id);
+      await q("UPDATE app_user SET active=NOT active WHERE id=$1 AND role='staff'", [Number(str(f, 'id'))]);
+    });
   });
 }

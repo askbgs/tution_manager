@@ -1,6 +1,9 @@
-import { redirect } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { UserError } from './util';
+import { currentUser } from './auth';
+import { tenant } from './db';
+import { loadStatus } from './plans';
 /** Runs a form action and returns to `path` with a success or error notice. */
 export function errorText(e: any) {
   if (e instanceof UserError) return e.message;
@@ -10,10 +13,15 @@ export function errorText(e: any) {
 }
 export type Done = string | void | { to: string; msg: string };
 /** Errors return to `path` (the form); success may send the user somewhere else. */
-export async function done(path: string, fn: () => Promise<Done>): Promise<never> {
+export async function assertActive() {
+  const u = await currentUser();
+  if (u && !(await tenant(u.institute_id, (q) => loadStatus(q, u.institute_id))).active)
+    throw new UserError('Your plan has ended, so changes are paused. Choose a plan on the Plan & billing page. Your data is safe.');
+}
+export async function done(path: string, fn: () => Promise<Done>, opts: { allowEnded?: boolean } = {}): Promise<never> {
   let key = 'ok', text = 'Saved', to = path;
-  try { const r = await fn(); if (typeof r === 'string') text = r || text; else if (r) { to = r.to; text = r.msg; } }
-  catch (e) { key = 'err'; text = errorText(e); }
+  try { if (!opts.allowEnded) await assertActive(); const r = await fn(); if (typeof r === 'string') text = r || text; else if (r) { to = r.to; text = r.msg; } }
+  catch (e) { unstable_rethrow(e); key = 'err'; text = errorText(e); }
   revalidatePath('/', 'layout');
   redirect(`${to}${to.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(text)}`);
 }

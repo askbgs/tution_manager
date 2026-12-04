@@ -66,6 +66,31 @@ Template names are `tcm_<kind>`; each needs an `en` and a `ta` version (8 in tot
 
 A message stuck in `sending` can be retried from the Reminders page after 10 minutes. Check with the provider first, as it may already have gone out.
 
+## Plans and billing
+
+New sign-ups get a **14-day free trial** (30 students, owner login only, 50 SMS units a month).
+Limits are in `lib/plan-data.json`:
+
+| Plan | Price / month | Active students | Logins | SMS units / month |
+| --- | --- | --- | --- | --- |
+| Trial (14 days) | Free | 30 | 1 | 50 |
+| Teacher | LKR 2,500 | 100 | 1 | 300 |
+| Institute | LKR 4,500 | 300 | 3 | 1,000 |
+| Centre | LKR 7,500 | 800 | Unlimited | 2,500 |
+
+Owners see usage and choose a plan on **Plan & billing**. Choosing records a request; nobody is charged in the app.
+When the trial or paid period ends, the app locks (data is kept, Plan & billing and My profile stay open),
+changes are refused, and n8n stops sending that institute's messages. SMS over the monthly allowance is logged
+as failed with "Monthly SMS allowance used up". Tamil and Sinhala SMS use more units (70 characters each).
+
+Manage clients from a shell with `DATABASE_URL` set:
+
+    node scripts/plan.mjs list                                  # all institutes, plan, end date, requests
+    node scripts/plan.mjs set owner@example.com teacher 1       # activate or extend by months (12 for yearly)
+    node scripts/plan.mjs trial owner@example.com 2026-12-31    # extend a trial
+
+Optional: set `BILLING_NOTE` to your own payment instructions (bank details, WhatsApp number).
+
 ## Tests
 
 Needs Python Playwright and a running app on an empty database:
@@ -74,5 +99,5 @@ Needs Python Playwright and a running app on an empty database:
 
 ## Not in this version
 
-Online payments, parent portal, exam marks, Sinhala, direct .xlsx import (save as CSV UTF-8), subscription billing for your own customers, password reset, offline use.
+Online payments and automatic renewal, an admin web page for plans, parent portal, exam marks, Sinhala, direct .xlsx import (save as CSV UTF-8), subscription billing for your own customers, password reset, offline use.
 The login attempt limit is kept in memory, so it resets on restart and is per server instance.

@@ -1,0 +1,54 @@
+import data from './plan-data.json';
+import type { Q } from './db';
+import { money, today, UserError } from './util';
+
+export type PlanKey = 'trial' | 'teacher' | 'institute' | 'centre';
+export type Plan = { name: string; priceCents: number; students: number; staff: number | null; sms: number };
+export const PLANS = data.plans as Record<PlanKey, Plan>;
+export const PAID: PlanKey[] = ['teacher', 'institute', 'centre'];
+export const TRIAL_DAYS = data.trialDays;
+
+/** SQL condition: the institute (alias i) has a running trial or paid plan on date $n. */
+export const activeSql = (n: number) => `(CASE WHEN i.plan='trial' THEN i.trial_ends ELSE i.paid_until END) >= $${n}::date`;
+
+export const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const daysBetween = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+
+export type Status = { key: PlanKey; plan: Plan; end: string | null; daysLeft: number; active: boolean; trial: boolean; requested: PlanKey | null };
+export function status(i: { plan: PlanKey; trial_ends: string; paid_until: string | null; requested_plan: PlanKey | null }): Status {
+  const trial = i.plan === 'trial', end = trial ? i.trial_ends : i.paid_until;
+  const daysLeft = end ? daysBetween(today(), end) : -1;
+  return { key: i.plan, plan: PLANS[i.plan], end, daysLeft, active: !!end && end >= today(), trial, requested: i.requested_plan };
+}
+export async function loadStatus(q: Q, instituteId: number) {
+  const [i] = await q('SELECT plan,trial_ends,paid_until,requested_plan FROM institute WHERE id=$1', [instituteId]);
+  return status(i);
+}
+
+/** SMS units: 160 characters per unit for plain text, 70 for Tamil/Sinhala (Unicode); longer messages are split. */
+export function smsUnits(text: string) {
+  const n = [...text].length, uni = /[^\x00-\x7F]/.test(text);
+  return uni ? (n <= 70 ? 1 : Math.ceil(n / 67)) : (n <= 160 ? 1 : Math.ceil(n / 153));
+}
+export const SMS_OVER = 'Monthly SMS allowance used up';
+export async function smsUsed(q: Q, instituteId: number, exceptId = 0) {
+  const [r] = await q(`SELECT COALESCE(sum(sms_units),0)::int AS n FROM message WHERE institute_id=$1 AND channel='sms' AND status IN ('queued','sending','sent')
+                        AND created_at >= ($2::date)::timestamp AT TIME ZONE 'Asia/Colombo' AND id<>$3`, [instituteId, today().slice(0, 8) + '01', exceptId]);
+  return r.n as number;
+}
+export async function usage(q: Q, instituteId: number) {
+  const [r] = await q(`SELECT (SELECT count(*)::int FROM student WHERE active) AS students, (SELECT count(*)::int FROM app_user WHERE active) AS staff`);
+  return { students: r.students as number, staff: r.staff as number, sms: await smsUsed(q, instituteId) };
+}
+
+const bigger = ' Choose a bigger plan on the Plan & billing page.';
+export async function assertStudentRoom(q: Q, instituteId: number) {
+  const s = await loadStatus(q, instituteId), u = await usage(q, instituteId);
+  if (u.students + 1 > s.plan.students) throw new UserError(`Your ${s.plan.name} plan allows up to ${s.plan.students} active students.${bigger}`);
+}
+export async function assertStaffRoom(q: Q, instituteId: number) {
+  const s = await loadStatus(q, instituteId), u = await usage(q, instituteId);
+  if (s.plan.staff !== null && u.staff + 1 > s.plan.staff)
+    throw new UserError(`Your ${s.plan.name} plan allows ${s.plan.staff === 1 ? '1 login (the owner)' : `${s.plan.staff} logins`}.${bigger}`);
+}
+export const priceText = (p: Plan) => (p.priceCents ? `${money(p.priceCents).replace('.00', '')}` : 'Free');

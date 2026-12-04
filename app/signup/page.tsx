@@ -6,7 +6,7 @@ import { AuthShell } from '../auth-shell';
 import { Field, Notice, type SP } from '../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const { t } = await getT();
-  return <AuthShell title={t('Create account')} sub={t('Set up your tuition class in a minute')}><Notice sp={await searchParams} />
+  return <AuthShell title={t('Create account')} sub={t('Start your 14-day free trial. No payment needed.')}><Notice sp={await searchParams} />
     <form action={signup} className="aform">
       <Field label={t('Institute name')}><input name="institute" required maxLength={200} /></Field>
       <div className="two">

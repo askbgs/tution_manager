@@ -1,4 +1,4 @@
-import os, json, datetime, urllib.request, urllib.error
+import os, json, datetime, subprocess, urllib.request, urllib.error
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 B = os.environ.get('BASE', 'http://localhost:3000'); KEY = os.environ['AUTOMATION_KEY']
@@ -14,6 +14,8 @@ def api(path, body=None, key=KEY):
 def check(cond, name):
     print(('PASS ' if cond else 'FAIL ') + name); assert cond, name
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def plan(*args): return subprocess.run(['node', 'scripts/plan.mjs', *args], capture_output=True, text=True, cwd=ROOT).stdout
 OVERFLOW = '[...document.querySelectorAll("main *")].filter(e => !e.closest(".seg") && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + "." + e.className).slice(0, 5)'
 
 with sync_playwright() as p:
@@ -32,6 +34,7 @@ with sync_playwright() as p:
     lp = br.new_page(viewport={'width': 1280, 'height': 800}); lp.goto(B + '/login'); lp.wait_for_timeout(2500); shot(lp, 'login', False); lp.close()
     a = signup('Trinco Science Academy', 'a@test.lk')
     check('Trinco Science Academy' in a.inner_text('.shell'), 'sign up and sign in')
+    check('14 days left' in a.inner_text('.planbar'), 'new sign-up gets a 14-day trial')
 
     # Classes: separate add and edit pages
     a.goto(B + '/classes'); shot(a, 'classes-empty', False)
@@ -125,14 +128,64 @@ with sync_playwright() as p:
     for path in [sid, sid + '/edit', cls_url.replace(B, ''), cls_url.replace(B, '') + '/edit', rhref]:
         r = bp.goto(B + path); check(r.status == 404 or 'Kavin' not in bp.inner_text('body') and 'Physics' not in bp.inner_text('main'), f'blocked for other institute: {path}')
 
+    # Account menu and profile page
+    a.goto(B + '/'); a.get_by_role('button', name='Account: Owner').click(); menu = a.locator('.udrop')
+    check(menu.is_visible() and 'a@test.lk' in menu.inner_text() and 'Settings' in menu.inner_text() and 'Sign out' in menu.inner_text(), 'account menu opens with email, settings and sign out')
+    a.wait_for_timeout(400); shot(a, 'user-menu', False); a.keyboard.press('Escape'); check(not menu.is_visible(), 'Escape closes the account menu')
+    a.get_by_role('button', name='Account: Owner').click(); a.get_by_role('menuitem', name='My profile').click(); a.wait_for_url('**/profile')
+    a.fill('[name=name]', 'Gowry Owner'); check(submit(a, a.get_by_role('button', name='Save changes')) == 'Profile saved' and 'GO' in a.inner_text('.ubtn'), 'profile name saved and shown in the menu')
+    a.fill('[name=current]', 'wrong-pass-1'); a.fill('[name=password]', 'new-secret-2'); a.fill('[name=confirm]', 'new-secret-2')
+    check('Current password is wrong' in submit(a, a.get_by_role('button', name='Change password')), 'wrong current password rejected')
+    a.fill('[name=current]', 'secret-pass-1'); a.fill('[name=password]', 'new-secret-2'); a.fill('[name=confirm]', 'new-secret-2')
+    check(submit(a, a.get_by_role('button', name='Change password')) == 'Password changed', 'password changed'); shot(a, 'profile')
+    a.get_by_role('button', name='Account: Gowry Owner').click(); a.get_by_role('menuitem', name='Sign out').click(); a.wait_for_url('**/login')
+    a.fill('[name=email]', 'a@test.lk'); a.fill('[name=password]', 'secret-pass-1'); a.click('main form button'); a.wait_for_selector('.note.err')
+    a.fill('[name=email]', 'a@test.lk'); a.fill('[name=password]', 'new-secret-2'); a.click('main form button'); a.wait_for_url(B + '/')
+    check(True, 'sign out from menu, old password refused, new password works')
+    # Plans: trial limits, plan ending, activation
+    a.goto(B + '/billing'); txt = a.inner_text('main')
+    check('Trial' in txt and '3 / 30' in txt and '1 / 50' in txt, 'billing shows trial usage (students, SMS units)'); shot(a, 'billing')
+    check('Request sent' in submit(a, a.get_by_role('button', name='Choose Institute')) and 'Requested' in a.inner_text('.planhero'), 'owner can request a plan')
+    check('institute' in plan('list'), 'admin list shows the request')
+    bp.goto(B + '/settings'); bp.fill('#add-staff-name' if bp.locator('#add-staff-name').count() else 'form:has-text("Add staff") [name=name]', 'Helper')
+    sf = bp.locator('form', has_text='Add staff').last; sf.locator('[name=email]').fill('helper@test.lk'); sf.locator('[name=password]').fill('helper-pass-1')
+    check('1 login' in submit(bp, sf.get_by_role('button', name='Add staff')), 'trial allows only the owner login')
+    rows = ''.join(f'Child {i},0770000{i:03d}\n' for i in range(31))
+    bp.goto(B + '/students/import'); bp.set_input_files('[name=file]', files=[{'name': 's.csv', 'mimeType': 'text/csv', 'buffer': ('name,parent_phone\n' + rows).encode()}])
+    r = submit(bp, bp.get_by_role('button', name='Import CSV')); check('Row 32' in r and 'up to 30 active students' in r, 'trial student limit enforced on import')
+    bp.goto(B + '/students'); check(bp.locator('.prow').count() == 0, 'over-limit import adds nobody')
+    check('trial ends 2020-01-01' in plan('trial', 'b@test.lk', '2020-01-01'), 'admin can end a trial')
+    bp.goto(B + '/students'); check('/billing' in bp.url and 'trial has ended' in bp.inner_text('.lock-inline'), 'ended trial sends every page to Plan & billing'); shot(bp, 'locked', False)
+    past = bp.context.new_page(); past.clock.install(time=datetime.datetime(2019, 1, 1, 9, 0)); past.goto(B + '/students')
+    check(past.evaluate('new Date().getFullYear()') == 2019 and '/billing' in past.url, 'setting the device clock back does not reopen the app'); past.close()
+    bp.goto(B + '/billing'); check(bp.locator('.lock').count() == 0 and 'Ended on' in bp.inner_text('.planhero'), 'billing page still open after the trial ends')
+    bp.goto(B + '/profile'); bp.fill('[name=name]', 'Owner B'); check(submit(bp, bp.get_by_role('button', name='Save changes')) == 'Profile saved', 'profile still editable after the trial ends')
+    st, body = api('queue'); check(st == 200, 'automation skips ended institutes without errors')
+    check('Teacher plan active until' in plan('set', 'b@test.lk', 'teacher', '1'), 'admin activates a paid plan')
+    bp.goto(B + '/students'); check(bp.url.split('?')[0].endswith('/students'), 'paid plan unlocks the app')
+    bp.goto(B + '/students/new'); bp.fill('[name=name]', 'Secret Kid'); submit(bp, bp.get_by_role('button', name='Add student'))
+    plan('trial', 'b@test.lk', '2020-01-01'); r = bp.request.get(B + '/students')
+    check('/billing' in r.url and 'Secret Kid' not in r.text(), 'a locked page sends none of its data to the browser')
+    plan('set', 'b@test.lk', 'teacher', '1')
+    sql = "BEGIN; SET LOCAL ROLE tcm_app; SELECT set_config('app.institute_id', '1', true); UPDATE institute SET paid_until = '2099-01-01';"
+    pr = subprocess.run(['psql', os.environ['DATABASE_URL'], '-v', 'ON_ERROR_STOP=1', '-c', sql], capture_output=True, text=True)
+    check(pr.returncode != 0 and 'permission denied' in pr.stderr, "the app's database role cannot change plan dates")
+    for i in range(6):
+        ctx = br.new_context(extra_http_headers={'X-Forwarded-For': f'1.1.1.{i}, 10.0.0.5'}); lg = ctx.new_page(); lg.goto(B + '/login')
+        lg.fill('[name=email]', 'b@test.lk'); lg.fill('[name=password]', 'wrong-pass-9'); lg.click('main form button'); lg.wait_for_selector('.note.err'); last = lg.inner_text('.note.err'); ctx.close()
+    check('Too many attempts' in last, 'faked forwarding addresses do not bypass the login limit')
+    signup('Third Institute', 'c@test.lk')
+    sp = br.new_page(); sp.goto(B + '/signup'); sp.fill('[name=institute]', 'Fourth'); sp.fill('[name=name]', 'X'); sp.fill('[name=email]', 'd@test.lk'); sp.fill('[name=password]', 'secret-pass-1')
+    sp.click('main button'); sp.wait_for_selector('.note.err'); check('Too many new accounts' in sp.inner_text('.note.err'), 'repeated free-trial sign-ups are limited'); sp.close()
+    bp.goto(B + '/billing'); check('Active until' in bp.inner_text('.planhero') and 'Teacher' in bp.inner_text('.planhero'), 'billing shows the paid plan')
     a.goto(B + '/'); shot(a, 'dashboard', False); check('3,500.50' in a.inner_text('main'), 'dashboard totals')
     a.goto(B + '/reports'); check('3,500.50' in a.inner_text('main'), 'reports'); shot(a, 'reports')
 
     # Phone layout, every page, in Tamil
-    a.set_viewport_size({'width': 390, 'height': 820}); a.goto(B + '/students?add=1'); a.locator('dialog.dlg').wait_for(state='visible'); a.wait_for_timeout(400); shot(a, 'm-student-modal', False); check(a.evaluate("(() => { const b = document.querySelector('dialog.dlg .dlg-body'); return b.scrollHeight <= b.clientHeight + 1; })()"), 'popup fits without scrolling (phone)'); a.goto(B + '/students'); a.locator('.lang button:visible').first.click(); a.wait_for_selector('html[lang=ta]', state='attached')
-    for path in ['/', '/students', sid, sid + '/edit', '/students/new', '/students/import', '/classes', cls_url.replace(B, ''), '/classes/new', '/attendance', f'/attendance?class={cls_url.rsplit("/", 1)[1]}', '/fees', '/reminders', '/reports', '/settings', rhref]:
+    a.set_viewport_size({'width': 390, 'height': 820}); a.goto(B + '/students?add=1'); a.locator('dialog.dlg').wait_for(state='visible'); a.wait_for_timeout(400); shot(a, 'm-student-modal', False); check(a.evaluate("(() => { const b = document.querySelector('dialog.dlg .dlg-body'); return b.scrollHeight <= b.clientHeight + 1; })()"), 'popup fits without scrolling (phone)'); a.goto(B + '/students'); a.locator('.ubtn').click(); a.get_by_role('menuitem', name='தமிழ்').click(); a.wait_for_selector('html[lang=ta]', state='attached')
+    for path in ['/', '/students', sid, sid + '/edit', '/students/new', '/students/import', '/classes', cls_url.replace(B, ''), '/classes/new', '/attendance', f'/attendance?class={cls_url.rsplit("/", 1)[1]}', '/fees', '/reminders', '/reports', '/settings', '/profile', '/billing', rhref]:
         a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')
-    a.goto(B + '/fees'); check('கட்டணங்கள்' in a.inner_text('h1'), 'Tamil interface'); shot(a, 'm-fees')
+    a.goto(B + '/fees'); check('கட்டணங்கள்' in a.inner_text('h1'), 'Tamil interface'); shot(a, 'm-fees'); a.locator('.ubtn').click(); a.wait_for_selector('.udrop'); a.wait_for_timeout(400); shot(a, 'm-user-menu', False); a.keyboard.press('Escape')
     a.goto(B + f'/attendance?class={cls_url.rsplit("/", 1)[1]}'); shot(a, 'm-attendance')
     a.goto(B + '/classes'); shot(a, 'm-classes'); a.goto(B + '/reminders'); shot(a, 'm-reminders'); a.goto(B + sid + '/edit'); shot(a, 'm-student-edit')
     anon = br.new_page(); anon.goto(B + '/students/new'); check('/login' in anon.url, 'signed-out visitors redirected')

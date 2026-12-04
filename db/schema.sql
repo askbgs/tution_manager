@@ -68,6 +68,14 @@ CREATE TABLE IF NOT EXISTS message (
   FOREIGN KEY (institute_id, student_id) REFERENCES student (institute_id, id) ON DELETE CASCADE,
   FOREIGN KEY (institute_id, invoice_id) REFERENCES invoice (institute_id, id));
 
+-- Plans: a 14-day trial on sign-up, then a paid plan until paid_until (set with scripts/plan.mjs).
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS plan text NOT NULL DEFAULT 'trial' CHECK (plan IN ('trial','teacher','institute','centre'));
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS trial_ends date NOT NULL DEFAULT (current_date + 14);
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS paid_until date;
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS requested_plan text CHECK (requested_plan IN ('teacher','institute','centre'));
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS requested_at timestamptz;
+ALTER TABLE message ADD COLUMN IF NOT EXISTS sms_units int NOT NULL DEFAULT 0;
+
 -- One row: when the n8n workflow last called the app, so the Reminders page can show it is connected.
 CREATE TABLE IF NOT EXISTS automation_status (
   id int PRIMARY KEY DEFAULT 1 CHECK (id = 1), last_seen timestamptz, last_claimed int NOT NULL DEFAULT 0);
@@ -89,3 +97,6 @@ END $$;
 GRANT USAGE ON SCHEMA public TO tcm_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO tcm_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO tcm_app;
+-- Plan and end dates can only be changed by the admin script, never through the app's role.
+REVOKE INSERT, UPDATE, DELETE ON institute FROM tcm_app;
+GRANT UPDATE (name, phone, due_day, remind_before, receipt_seq, requested_plan, requested_at) ON institute TO tcm_app;

@@ -1,5 +1,6 @@
 import type { Q } from './db';
 import { money } from './util';
+import { PLANS, smsUnits, smsUsed, SMS_OVER } from './plans';
 
 type Kind = 'before' | 'overdue' | 'overdue7' | 'absent';
 type P = { student: string; cls: string; institute: string; amount?: number; date: string };
@@ -25,12 +26,19 @@ export async function queue(q: Q, studentId: number, kind: Kind, key: string, cl
   if (!s || !s.active || !s.consent || !to) return 0;
   const body = TEXT[s.language as 'en' | 'ta'][kind]({ student: s.name, cls, institute: s.institute, amount, date });
   // WhatsApp Business templates take the variable parts separately, in this order.
+  // SMS counts against the plan's monthly allowance; over it, the message is logged as failed instead of sent.
+  let units = 0, state = 'queued', why: string | null = null;
+  if (s.channel === 'sms') {
+    units = smsUnits(body);
+    const [i] = await q('SELECT plan FROM institute WHERE id=$1', [s.institute_id]);
+    if ((await smsUsed(q, s.institute_id)) + units > PLANS[i.plan as keyof typeof PLANS].sms) { state = 'failed'; why = SMS_OVER; }
+  }
   const params = [s.name, cls, ...(kind === 'absent' ? [] : [money(amount!)]), date, s.institute];
   const r = await q(
-    `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
-     ON CONFLICT (institute_id,dedupe_key) DO UPDATE SET status='queued', body=EXCLUDED.body, recipient=EXCLUDED.recipient, channel=EXCLUDED.channel, language=EXCLUDED.language, params=EXCLUDED.params, updated_at=now()
+    `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,sms_units,status,error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+     ON CONFLICT (institute_id,dedupe_key) DO UPDATE SET status=EXCLUDED.status, error=EXCLUDED.error, sms_units=EXCLUDED.sms_units, body=EXCLUDED.body, recipient=EXCLUDED.recipient, channel=EXCLUDED.channel, language=EXCLUDED.language, params=EXCLUDED.params, updated_at=now()
        WHERE message.status='cancelled' RETURNING id`,
-    [s.institute_id, s.id, invoiceId, key, kind, s.channel, to, body, s.language, JSON.stringify(params)]);
+    [s.institute_id, s.id, invoiceId, key, kind, s.channel, to, body, s.language, JSON.stringify(params), units, state, why]);
   return r.length;
 }
 
