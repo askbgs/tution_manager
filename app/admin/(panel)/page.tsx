@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ago, n8nState } from '@/lib/automation';
 import { system } from '@/lib/db';
 import { PLANS, status } from '@/lib/plans';
 import { money } from '@/lib/util';
@@ -18,7 +19,7 @@ export default async function Page() {
   const st = d.inst.map((i) => ({ i, ...clientState(i) }));
   const trials = st.filter((x) => x.s.trial && x.s.active && !x.s.suspended), paid = st.filter((x) => !x.s.trial && x.s.active);
   const mrr = paid.reduce((a, x) => a + PLANS[x.s.key].priceCents, 0), requests = st.filter((x) => x.s.requested), ending = trials.filter((x) => x.s.daysLeft <= 3);
-  const mins = d.seen ? Math.round((Date.now() - +new Date(d.seen)) / 60000) : null, n8nOk = mins !== null && mins <= 30;
+  const n8n = n8nState(d.seen), mins = n8n.mins, n8nOk = n8n.ok;
   const Row = ({ x, extra }: { x: (typeof st)[number]; extra?: React.ReactNode }) => <li><Link href={`/admin/clients/${x.i.id}`} className="who"><span className="ctile sm" style={{ background: '#6366f1' }}><Icon name="building" /></span><span><b>{x.i.name}</b><small>{x.i.email}</small></span></Link>
     <span className="rmeta">{extra}<span className={`badge ${x.tone}`}>{x.label}</span></span><span /></li>;
   return <><div className="phead"><div><h1>Dashboard</h1><p className="sub">All clients and the reminder automation at a glance</p></div></div>
@@ -28,8 +29,8 @@ export default async function Page() {
       <Kpi icon="clock" label="Plan requests" value={requests.length} tone={requests.length ? 'warn' : ''} foot={<small>{ending.length} trials end within 3 days</small>} />
       <Kpi icon="send" label="Messages, 24 hours" value={`${d.msg.sent} sent`} tone={d.msg.failed ? 'bad' : 'good'} foot={<small>{d.msg.failed} failed · {d.msg.waiting} waiting</small>} />
     </div>
-    <div className={`card conn ${n8nOk ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8nOk ? 'n8n is connected' : 'n8n is not connected'}</b>
-      <small>{mins === null ? 'The workflow has never checked in.' : `Last checked ${mins < 1 ? 'just now' : `${mins} min ago`}`}</small></div><Link href="/admin/automation" className="btn secondary sm" style={{ marginLeft: 'auto' }}>Automation</Link></div>
+    <div className={`card conn ${n8nOk ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8n.state === 'on' ? 'n8n is connected' : n8n.state === 'resting' ? 'n8n is resting until 7.00 AM' : 'n8n is not connected'}</b>
+      <small>{mins === null ? 'The workflow has never checked in: add the key credential in n8n, run it once, then publish it.' : `Last checked ${ago(mins)}${n8n.state === 'resting' ? ' · it sends from 7.00 AM to 8.00 PM' : ''}`}</small></div><Link href="/admin/automation" className="btn secondary sm" style={{ marginLeft: 'auto' }}>Automation</Link></div>
     <div className="two-col">
       <section className="card"><div className="card-head"><h2>Waiting for you</h2><Link href="/admin/clients?f=requested" className="small">All requests</Link></div>
         {requests.length + ending.length === 0 ? <p className="muted">Nothing to do right now.</p> : <ul className="roster">

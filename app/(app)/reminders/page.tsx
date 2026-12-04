@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ago, n8nState } from '@/lib/automation';
 import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
@@ -22,9 +23,9 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <form action={runReminders}><button><Icon name="send" />{t('Queue due reminders now')}</button></form></PageHead>
     <Notice sp={sp} />
     {(() => {
-      const mins = d.seen ? Math.round((Date.now() - +new Date(d.seen)) / 60000) : null, ok = mins !== null && mins <= 30;
-      return <div className={`card conn ${ok ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{ok ? t('n8n is connected') : t('n8n is not connected')}</b>
-        <small>{mins === null ? t('The n8n workflow has not checked in yet. Import it, add the app address and key, then publish it.') : `${t('Last checked')} ${mins < 1 ? t('just now') : `${mins} ${t('min ago')}`}${ok ? '' : ` · ${t('Messages wait here until n8n checks in again.')}`}`}</small></div></div>;
+      const n8n = n8nState(d.seen), mins = n8n.mins, ok = n8n.ok;
+      return <div className={`card conn ${ok ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8n.state === 'on' ? t('n8n is connected') : n8n.state === 'resting' ? t('Messages go out again at 7.00 AM') : t('n8n is not connected')}</b>
+        <small>{mins === null ? t('The n8n workflow has not checked in yet. Import it, add the app address and key, then publish it.') : `${t('Last checked')} ${mins < 1 ? t('just now') : mins < 90 ? `${mins} ${t('min ago')}` : `${Math.round(mins / 60)} ${t('h ago')}`}${n8n.state === 'resting' ? ` · ${t('Messages are sent from 7.00 AM to 8.00 PM.')}` : ok ? '' : ` · ${t('Messages wait here until n8n checks in again.')}`}`}</small></div></div>;
     })()}
     <div className="kpis">
       <Kpi icon="clock" label={t('Waiting')} value={d.c.queued} tone="" /><Kpi icon="send" label={t('Sent')} value={d.c.sent} tone="good" /><Kpi icon="alert" label={t('Failed')} value={d.c.failed} tone={d.c.failed ? 'bad' : ''} />

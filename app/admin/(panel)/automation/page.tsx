@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { ago, n8nState } from '@/lib/automation';
 import { system } from '@/lib/db';
 import { SMS_OVER } from '@/lib/plans';
 import { getSettings } from '@/lib/settings';
@@ -17,14 +18,14 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     fails: await q(`SELECT m.id, m.channel, m.recipient, m.error, m.kind, m.updated_at, i.name AS client, i.id AS iid FROM message m JOIN institute i ON i.id=m.institute_id
                     WHERE m.status='failed' AND m.updated_at > now() - interval '7 days' ORDER BY m.updated_at DESC LIMIT 50`),
   }));
-  const mins = d.a?.last_seen ? Math.round((Date.now() - +new Date(d.a.last_seen)) / 60000) : null, ok = mins !== null && mins <= 30;
+  const n8n = n8nState(d.a?.last_seen), mins = n8n.mins, ok = n8n.ok;
   const tot = d.by.reduce((x, r) => ({ sent: x.sent + r.sent, failed: x.failed + r.failed, waiting: x.waiting + r.waiting }), { sent: 0, failed: 0, waiting: 0 });
   const base = process.env.APP_URL || 'https://YOUR-APP';
   return <><div className="phead"><div><h1>Automation</h1><p className="sub">The n8n workflow that sends reminders and absence alerts for every client</p></div>
       <div className="phead-actions"><form action={adminQueueNow}><button><Icon name="send" />Queue due reminders now</button></form></div></div>
     <Notice sp={await searchParams} />
-    <div className={`card conn ${ok ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{ok ? 'n8n is connected' : 'n8n is not connected'}</b>
-      <small>{mins === null ? 'The workflow has never checked in. Publish it in n8n.' : `Last checked ${mins < 1 ? 'just now' : `${mins} min ago`} · took ${d.a.last_claimed} messages last time`}</small></div>
+    <div className={`card conn ${ok ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{n8n.state === 'on' ? 'n8n is connected' : n8n.state === 'resting' ? 'n8n is resting until 7.00 AM' : 'n8n is not connected'}</b>
+      <small>{mins === null ? 'The workflow has never checked in: add the key credential in n8n, run it once, then publish it.' : `Last checked ${ago(mins)} · took ${d.a.last_claimed} messages last time${n8n.state === 'resting' ? ' · it sends from 7.00 AM to 8.00 PM' : ''}`}</small></div>
       {cfg.n8n_url ? <a href={cfg.n8n_url} target="_blank" rel="noopener noreferrer" className="btn secondary sm" style={{ marginLeft: 'auto' }}>Open workflow</a> : <Link href="/admin/settings" className="btn secondary sm" style={{ marginLeft: 'auto' }}>Add workflow link</Link>}</div>
     <div className="kpis">
       <Kpi icon="send" label="Sent, 7 days" value={tot.sent} tone="good" /><Kpi icon="alert" label="Failed, 7 days" value={tot.failed} tone={tot.failed ? 'bad' : ''} />
