@@ -8,6 +8,13 @@ await c.query(fs.readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf
 await c.query('COMMIT');
 console.log('Database ready');
 
+// Optional: let n8n sign in as the restricted n8n_slips role (it can only record payment slips).
+const n8nPw = process.env.N8N_DB_PASSWORD ?? '';
+if (n8nPw) {
+  if (n8nPw.length < 16) console.warn('n8n database login not set: N8N_DB_PASSWORD needs at least 16 characters.');
+  else { await c.query(`ALTER ROLE n8n_slips LOGIN PASSWORD ${c.escapeLiteral(n8nPw)}`); console.log('n8n database login ready: user n8n_slips'); }
+}
+
 // Optional: create or update the platform admin from ADMIN_EMAIL / ADMIN_PASSWORD (and ADMIN_NAME).
 // Set them on the host, deploy, sign in at /admin/login, then remove ADMIN_PASSWORD.
 const email = (process.env.ADMIN_EMAIL ?? '').trim().toLowerCase(), pw = process.env.ADMIN_PASSWORD ?? '';

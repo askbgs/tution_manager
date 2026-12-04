@@ -6,6 +6,7 @@ import { system, tenant, type Q } from '@/lib/db';
 import { checkPassword, hashPassword, requireUser, startSession } from '@/lib/auth';
 import { assertActive, done, errorText, need, str } from '@/lib/action';
 import { getSettings } from '@/lib/settings';
+import { amountFor, newCode } from '@/lib/payments';
 import { addDays, assertStaffRoom, assertStudentRoom, PAID, PLANS, smsUsed, SMS_OVER, smsUnits } from '@/lib/plans';
 import { cents, DISTRICTS, isDate, parseCsv, phone, today, UserError } from '@/lib/util';
 import { queue, queueFeeReminders } from '@/lib/reminders';
@@ -78,10 +79,16 @@ export async function changePassword(f: FormData) {
 }
 export async function requestPlan(f: FormData) {
   await done('/billing', async () => {
-    const u = await owner(true), plan = str(f, 'plan') as (typeof PAID)[number];
+    const u = await owner(true), plan = str(f, 'plan') as (typeof PAID)[number], months = str(f, 'months') === '12' ? 12 : 1;
     if (!PAID.includes(plan)) throw new UserError('Choose a plan');
-    await tenant(u.institute_id, (q) => q('UPDATE institute SET requested_plan=$2, requested_at=now() WHERE id=$1', [u.institute_id, plan]));
-    return `Request sent for the ${PLANS[plan].name} plan. We will contact you with payment details and activate it.`;
+    const code = newCode();
+    await tenant(u.institute_id, async (q) => {
+      // Only one open request at a time: a new choice replaces requests that are not paid yet.
+      await q("UPDATE plan_request SET status='cancelled', updated_at=now() WHERE status IN ('requested','sent')");
+      await q('INSERT INTO plan_request (institute_id, code, plan, months, amount_cents) VALUES ($1,$2,$3,$4,$5)', [u.institute_id, code, plan, months, amountFor(plan, months)]);
+      await q('UPDATE institute SET requested_plan=$2, requested_at=now() WHERE id=$1', [u.institute_id, plan]);
+    });
+    return `Request ${code} sent for the ${PLANS[plan].name} plan. We will send you the payment details.`;
   }, { allowEnded: true });
 }
 export async function setLang(f: FormData) {

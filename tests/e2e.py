@@ -1,4 +1,5 @@
-import os, json, datetime, subprocess, urllib.request, urllib.error
+import os, re, json, datetime, subprocess, threading, urllib.request, urllib.error
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 B = os.environ.get('BASE', 'http://localhost:3000'); KEY = os.environ['AUTOMATION_KEY']
@@ -14,6 +15,13 @@ def api(path, body=None, key=KEY):
 def check(cond, name):
     print(('PASS ' if cond else 'FAIL ') + name); assert cond, name
 
+HOOK = []
+class Hook(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get('content-length', 0)))
+        HOOK.append({'auth': self.headers.get('authorization'), **json.loads(body)}); self.send_response(200); self.end_headers(); self.wfile.write(b'{"ok":true}')
+    def log_message(self, *a): pass
+threading.Thread(target=HTTPServer(('127.0.0.1', 3199), Hook).serve_forever, daemon=True).start()
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def plan(*args): return subprocess.run(['node', 'scripts/plan.mjs', *args], capture_output=True, text=True, cwd=ROOT).stdout
 OVERFLOW = '[...document.querySelectorAll("main *")].filter(e => !e.closest(".seg") && e.getBoundingClientRect().width > 0 && e.getBoundingClientRect().right > innerWidth + 1).map(e => e.tagName + "." + e.className).slice(0, 5)'
@@ -145,7 +153,7 @@ with sync_playwright() as p:
     # Plans: trial limits, plan ending, activation
     a.goto(B + '/billing'); txt = a.inner_text('main')
     check('Trial' in txt and '3 / 30' in txt and '1 / 50' in txt, 'billing shows trial usage (students, SMS units)'); shot(a, 'billing')
-    check('Request sent' in submit(a, a.get_by_role('button', name='Choose Institute')) and 'Requested' in a.inner_text('.planhero'), 'owner can request a plan')
+    check('sent for the Institute plan' in submit(a, a.get_by_role('button', name='Choose Institute')) and 'Requested' in a.inner_text('.planhero'), 'owner can request a plan')
     check('institute' in plan('list'), 'admin list shows the request')
     bp.goto(B + '/settings'); bp.fill('#add-staff-name' if bp.locator('#add-staff-name').count() else 'form:has-text("Add staff") [name=name]', 'Helper')
     sf = bp.locator('form', has_text='Add staff').last; sf.locator('[name=email]').fill('helper@test.lk'); sf.locator('[name=password]').fill('helper-pass-1')
@@ -239,8 +247,39 @@ with sync_playwright() as p:
     ad.goto(B + '/admin/settings'); ad.fill('form:has-text("Add admin") [name=name]', 'Helper Admin'); ad.fill('form:has-text("Add admin") [name=email]', 'helper@platform.lk'); ad.fill('form:has-text("Add admin") [name=password]', 'helper-pass-123')
     check(submit(ad, ad.get_by_role('button', name='Add admin')) == 'Admin added', 'admin can add another admin')
     check(submit(ad, ad.locator('.roster li', has_text='helper@platform.lk').get_by_role('button', name='Disable')) == 'Saved', 'admin can disable another admin')
+    # ---------- Plan request -> payment details -> slip (n8n) -> verify -> activate ----------
+    def slip(*args): return subprocess.run(['node', 'tests/slip.mjs', *args], capture_output=True, text=True, cwd=ROOT, env={**os.environ, 'N8N_DB_PASSWORD': 'n8n-slips-password-123'}).stdout.strip()
+    ad.goto(B + '/admin/settings'); ad.fill('[name=bank_details]', 'Bank of Ceylon, Trincomalee\nAccount name: Tuition Manager\nAccount number: 0001234567')
+    ad.fill('[name=slip_upload_url]', 'https://n8n.example.com/form/tcm-payment-slip'); ad.fill('[name=n8n_notify_url]', 'http://127.0.0.1:3199/hook')
+    check(submit(ad, ad.get_by_role('button', name='Save settings')) == 'Settings saved', 'payment settings saved (bank details, upload form, notify webhook)')
+    bp.goto(B + '/billing'); card = bp.locator('.plan', has_text='Institute'); card.locator('[name=months]').select_option('12')
+    msg = submit(bp, card.get_by_role('button', name='Choose Institute')); code = re.search(r'TCM-[A-Z0-9]{6}', msg).group(0)
+    check('LKR 45,000.00' in bp.inner_text('.reqcard') and code in bp.inner_text('.reqcard'), f'client request gets a code ({code}) and the yearly price (10 months)'); shot(bp, 'billing-request')
+    pub = br.new_page(); pub.goto(B + '/pay/' + code.lower())
+    check('LKR 45,000.00' in pub.inner_text('main') and 'Account number: 0001234567' in pub.inner_text('main') and f'?code={code}' in pub.get_by_role('link', name='Upload payment slip').get_attribute('href'), 'public pay page shows amount, bank details and the upload link with the code')
+    shot(pub, 'pay-page'); check(pub.goto(B + '/pay/TCM-NOPE99').status == 404, 'unknown codes are not found'); pub.close()
+    ad.goto(B + '/admin/payments?f=new'); ad.locator('.prow', has_text=code).click(); ad.wait_for_selector('.hero')
+    ad.fill('[name=phone]', '077 123 4567'); ad.locator('[name=channels][value=whatsapp]').check()
+    check('sent by email and whatsapp' in submit(ad, ad.get_by_role('button', name='Send with n8n')), 'admin sends payment details through n8n')
+    h = HOOK[-1]; check(h['auth'] == 'Bearer ' + KEY and h['code'] == code and h['email'] == 'b@test.lk' and h['phone'] == '94771234567' and 'LKR 45,000.00' in h['text'] and '/pay/' + code in h['text'] and '0001234567' in h['text'], 'n8n receives the message with plan, amount, code, bank details and pay link')
+    check('n8n database login ready' in boot(N8N_DB_PASSWORD='n8n-slips-password-123').stdout, 'N8N_DB_PASSWORD enables the restricted n8n login')
+    r = json.loads(slip(code.lower(), 'drive-file-1', '4500000', 'B Owner', datetime.date.today().isoformat(), 'FT2026123', 'BOC')); check(r and r[0]['request_id'], 'n8n slip query (as n8n_slips) records the slip against the request')
+    check(slip(code, 'drive-file-1', '4500000', 'B Owner', '', '', '') == '[]', 'the same Drive file is never recorded twice')
+    r = json.loads(slip('TCM-ZZZZZZ', 'drive-file-2', '450000', 'Someone', '', 'FT9', 'HNB')); check(r and r[0]['request_id'] is None, 'a slip with an unknown code is kept as unmatched')
+    check(slip('probe', 'SELECT * FROM institute').startswith('ERROR') and slip('probe', 'SELECT * FROM student').startswith('ERROR') and slip('probe', 'UPDATE institute SET suspended=false').startswith('ERROR'), 'the n8n login cannot read or change anything else')
+    ad.goto(B + '/admin/payments'); ad.locator('.prow', has_text=code).click(); ad.wait_for_selector('.slip')
+    t = ad.inner_text('main'); check('B Owner' in t and 'amount matches' in t and 'FT2026123' in t and 'Slip received' in t, 'admin sees the slip details and the amount check'); shot(ad, 'admin-payment')
+    n = len(HOOK); r = submit(ad, ad.get_by_role('button', name='Approve and activate'))
+    check('Approved' in r and 'Institute plan until' in r and 'client was notified' in r and len(HOOK) == n + 1 and 'now active until' in HOOK[-1]['text'], 'approve activates the plan and notifies the client')
+    bp.goto(B + '/billing'); check('Institute' in bp.inner_text('.planhero') and 'Active until' in bp.inner_text('.planhero') and bp.locator('.reqcard').count() == 0, 'client is on the new plan')
+    ad.goto(B + '/admin/clients?q=Other'); ad.locator('.prow').first.click(); ad.wait_for_selector('.hero'); check('45,000.00' in ad.inner_text('main') and code in ad.inner_text('main'), 'payment and request appear on the client page')
+    bp.goto(B + '/billing'); card = bp.locator('.plan', has_text='Centre'); code2 = re.search(r'TCM-[A-Z0-9]{6}', submit(bp, card.get_by_role('button', name='Choose Centre'))).group(0)
+    ad.goto(B + '/admin/payments?f=unmatched'); ad.fill('[name=code]', code2); check(f'Slip linked to {code2}' in submit(ad, ad.get_by_role('button', name='Link to request')), 'admin links an unmatched slip to a request')
+    check('less than expected' in ad.inner_text('main'), 'amount mismatch is flagged')
+    ad.fill('[name=reason]', 'Amount does not match the Centre plan'); check('Rejected' in submit(ad, ad.get_by_role('button', name='Reject payment')) and 'could not confirm' in HOOK[-1]['text'], 'admin rejects with a reason and the client is told')
+    bp.goto(B + '/billing'); check('Amount does not match' in bp.inner_text('.reqcard'), 'client sees why the payment was rejected')
     ad.set_viewport_size({'width': 390, 'height': 820})
-    for path in ['/admin', '/admin/clients', cl.replace(B, ''), '/admin/automation', '/admin/settings']:
+    for path in ['/admin', '/admin/clients', cl.replace(B, ''), '/admin/automation', '/admin/settings', '/admin/payments', '/admin/payments?f=closed', '/admin/payments?f=approved', '/pay/' + code]:
         ad.goto(B + path); wide = ad.evaluate(OVERFLOW); check(not wide, f'admin page fits a phone: {path} {wide}')
     ad.goto(B + '/admin'); shot(ad, 'm-admin', False)
     ad.locator('.aright button').click(); ad.wait_for_url('**/admin/login'); check(True, 'admin signs out')

@@ -96,13 +96,31 @@ CREATE TABLE IF NOT EXISTS admin_log (
 CREATE TABLE IF NOT EXISTS automation_status (
   id int PRIMARY KEY DEFAULT 1 CHECK (id = 1), last_seen timestamptz, last_claimed int NOT NULL DEFAULT 0);
 
+-- Plan upgrade requests (each with a payment reference code) and payment slips read by n8n.
+CREATE TABLE IF NOT EXISTS plan_request (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE,
+  code text NOT NULL UNIQUE, plan text NOT NULL CHECK (plan IN ('teacher','institute','centre')),
+  months int NOT NULL CHECK (months IN (1,12)), amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+  status text NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','sent','slip_received','approved','rejected','cancelled')),
+  sent_at timestamptz, sent_via text, decided_at timestamptz, decided_by int REFERENCES platform_admin, decision_note text,
+  created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS payment_slip (
+  id serial PRIMARY KEY, code text, request_id int REFERENCES plan_request ON DELETE SET NULL,
+  file_id text UNIQUE, file_url text, file_name text, payer_name text, amount_cents bigint, paid_on date,
+  reference text, bank text, extracted jsonb, received_at timestamptz NOT NULL DEFAULT now());
+
+-- Login used only by the n8n slip workflow (set its password with N8N_DB_PASSWORD).
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='n8n_slips') THEN CREATE ROLE n8n_slips NOLOGIN; END IF;
+END $$;
+
 CREATE OR REPLACE VIEW invoice_balance WITH (security_invoker = true) AS
   SELECT i.*, COALESCE(p.paid,0)::bigint AS paid_cents, (i.amount_cents - COALESCE(p.paid,0))::bigint AS balance_cents
   FROM invoice i LEFT JOIN (SELECT invoice_id, SUM(amount_cents) paid FROM payment WHERE NOT voided GROUP BY invoice_id) p
     ON p.invoice_id = i.id;
 
 DO $$ DECLARE t text; col text; BEGIN
-  FOREACH t IN ARRAY ARRAY['institute','app_user','student','class','enrolment','attendance','invoice','payment','message'] LOOP
+  FOREACH t IN ARRAY ARRAY['institute','app_user','student','class','enrolment','attendance','invoice','payment','message','plan_request'] LOOP
     col := CASE WHEN t='institute' THEN 'id' ELSE 'institute_id' END;
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
     EXECUTE format('DROP POLICY IF EXISTS tenant ON %I', t);
@@ -116,5 +134,17 @@ GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO tcm_app;
 -- Plan and end dates can only be changed by the admin script, never through the app's role.
 REVOKE INSERT, UPDATE, DELETE ON institute FROM tcm_app;
 GRANT UPDATE (name, phone, due_day, remind_before, receipt_seq, requested_plan, requested_at) ON institute TO tcm_app;
-REVOKE ALL ON platform_admin, platform_setting, billing_record, admin_log FROM tcm_app;
+REVOKE ALL ON platform_admin, platform_setting, billing_record, admin_log, payment_slip FROM tcm_app;
+REVOKE UPDATE, DELETE ON plan_request FROM tcm_app;
+GRANT UPDATE (status, updated_at) ON plan_request TO tcm_app;
+-- n8n may only find a request by code, mark it "slip received" and add a slip. Nothing else.
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM n8n_slips;
+GRANT USAGE ON SCHEMA public TO n8n_slips;
+GRANT SELECT (id, code, status) ON plan_request TO n8n_slips;
+GRANT UPDATE (status, updated_at) ON plan_request TO n8n_slips;
+GRANT INSERT ON payment_slip TO n8n_slips;
+GRANT SELECT (id, request_id, file_id) ON payment_slip TO n8n_slips;
+GRANT USAGE ON SEQUENCE payment_slip_id_seq TO n8n_slips;
+DROP POLICY IF EXISTS n8n_slips ON plan_request;
+CREATE POLICY n8n_slips ON plan_request TO n8n_slips USING (true) WITH CHECK (true);
 REVOKE UPDATE (last_login_at) ON app_user FROM tcm_app;

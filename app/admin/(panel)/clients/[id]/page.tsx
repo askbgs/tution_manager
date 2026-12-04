@@ -9,12 +9,14 @@ import { ResetPassword } from '../../../reset-password';
 import { Icon } from '../../../../icons';
 import { Field, Kpi, Notice, type SP } from '../../../../ui';
 import { clientState, day, when } from '../../../fmt';
+import { periodText, STATUS } from '@/lib/payments';
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const id = Number((await params).id) || 0;
   const d = await system(async (q) => ({
     i: (await q('SELECT * FROM institute WHERE id=$1', [id]))[0],
     users: await q('SELECT id, name, email, role, active, last_login_at FROM app_user WHERE institute_id=$1 ORDER BY role DESC, id', [id]),
     bills: await q('SELECT b.*, a.name AS admin FROM billing_record b LEFT JOIN platform_admin a ON a.id=b.admin_id WHERE b.institute_id=$1 ORDER BY b.id DESC', [id]),
+    reqs: await q('SELECT * FROM plan_request WHERE institute_id=$1 ORDER BY id DESC LIMIT 10', [id]),
     logs: await q('SELECT l.*, a.name AS admin FROM admin_log l LEFT JOIN platform_admin a ON a.id=l.admin_id WHERE l.institute_id=$1 ORDER BY l.id DESC LIMIT 20', [id]),
     stats: (await q(`SELECT (SELECT count(*)::int FROM class WHERE institute_id=$1 AND active) AS classes,
       (SELECT count(*)::int FROM message WHERE institute_id=$1 AND status='sent' AND updated_at > now()-interval '30 days') AS sent30,
@@ -56,6 +58,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <button className={d.i.suspended ? '' : 'secondary danger-text'}>{d.i.suspended ? 'Resume account' : 'Pause account'}</button></form></section>
       </div>
     </div>
+    {d.reqs.length > 0 && <section className="card"><div className="card-head"><h2>Plan requests</h2></div>
+      <ul className="roster">{d.reqs.map((r) => <li key={r.id}><Link href={`/admin/payments/${r.id}`} className="who"><span><b>{PLANS[r.plan as keyof typeof PLANS].name} · {periodText(r.months)} · {money(r.amount_cents)}</b><small className="code">{r.code}</small></span></Link>
+        <span className="rmeta"><span className={`badge ${STATUS[r.status][1]}`}>{STATUS[r.status][0]}</span></span><small className="muted">{day(r.created_at)}</small></li>)}</ul></section>}
     <section className="card"><div className="card-head"><h2>Team</h2><small className="muted">Reset gives a temporary password to share privately</small></div>
       <ul className="roster">{d.users.map((u) => <li key={u.id} className={u.active ? '' : 'dim'}><span className="who"><span className="avatar sm">{u.name.split(/\s+/).map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()}</span><span><b>{u.name}</b><small>{u.email} · last login {when(u.last_login_at)}</small></span></span>
         <span className="rmeta"><span className={`badge ${u.role === 'owner' ? 'info' : ''}`}>{u.role}</span>{!u.active && <span className="badge bad">disabled</span>}</span><ResetPassword userId={u.id} action={adminResetPassword} /></li>)}</ul></section>

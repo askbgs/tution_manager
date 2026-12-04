@@ -8,6 +8,10 @@ export const DEFAULTS = {
   support_contact: '',
   announcement: '',
   n8n_url: '',
+  bank_details: '',             // shown on the pay page and in payment messages
+  online_payment_url: '',
+  slip_upload_url: '',          // n8n form for uploading the slip; ?code=<request code> is added
+  n8n_notify_url: '',           // n8n webhook that emails / WhatsApps clients
 };
 export type Settings = typeof DEFAULTS;
 export async function getSettings(): Promise<Settings> {

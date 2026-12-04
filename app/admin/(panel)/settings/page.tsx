@@ -23,11 +23,15 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <div className="fgrid">
           <Field label="Payment instructions" hint="Bank name, account number, where to send the slip"><textarea name="billing_note" rows={3} defaultValue={cfg.billing_note} /></Field>
           <Field label="Support contact" hint="For example WhatsApp 077 123 4567"><input name="support_contact" defaultValue={cfg.support_contact} /></Field>
+          <Field label="Bank details" hint="Shown on the pay page and in payment messages"><textarea name="bank_details" rows={4} defaultValue={cfg.bank_details} placeholder={'Bank: ...\nBranch: ...\nAccount name: ...\nAccount number: ...'} /></Field>
+          <Field label="Online payment link" hint="Optional, for example a PayHere payment link"><input name="online_payment_url" type="url" defaultValue={cfg.online_payment_url} /></Field>
         </div></fieldset>
       <fieldset className="card"><legend><span className="lico"><Icon name="bell" /></span><span><b>Announcement</b><small>A message at the top of every client&apos;s app. Leave empty for none</small></span></legend>
         <div className="fgrid"><Field label="Message"><input name="announcement" maxLength={300} defaultValue={cfg.announcement} placeholder="e.g. Scheduled maintenance on Sunday 6am-7am" /></Field></div></fieldset>
-      <fieldset className="card"><legend><span className="lico"><Icon name="send" /></span><span><b>Automation</b><small>Link to the reminder workflow in n8n</small></span></legend>
-        <div className="fgrid"><Field label="n8n workflow URL"><input name="n8n_url" type="url" defaultValue={cfg.n8n_url} placeholder="https://n8n.example.com/workflow/..." /></Field></div></fieldset>
+      <fieldset className="card"><legend><span className="lico"><Icon name="send" /></span><span><b>Automation</b><small>Links to your n8n workflows</small></span></legend>
+        <div className="fgrid"><Field label="n8n workflow URL"><input name="n8n_url" type="url" defaultValue={cfg.n8n_url} placeholder="https://n8n.example.com/workflow/..." /></Field>
+          <Field label="Slip upload form (n8n)" hint="The form's production URL. The request code is added automatically"><input name="slip_upload_url" type="url" defaultValue={cfg.slip_upload_url} placeholder="https://n8n.example.com/form/tcm-payment-slip" /></Field>
+          <Field label="Client notification webhook (n8n)" hint="Sends payment details and confirmations by email / WhatsApp"><input name="n8n_notify_url" type="url" defaultValue={cfg.n8n_notify_url} placeholder="https://n8n.example.com/webhook/tcm-notify" /></Field></div></fieldset>
       <div className="savebar"><button>Save settings</button></div>
     </form>
     <section className="card"><div className="card-head"><h2>Plans</h2><small className="muted">Change limits in lib/plan-data.json</small></div>

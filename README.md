@@ -91,6 +91,33 @@ Manage clients from a shell with `DATABASE_URL` set:
 
 Optional: set `BILLING_NOTE` to your own payment instructions (bank details, WhatsApp number).
 
+## Plan upgrade payments (request code, slip upload, n8n)
+
+How it works:
+1. The client picks a plan and period on **Billing** and presses Request. The app creates a request code such as `TCM-7K3Q9P` and a payment page `/pay/TCM-7K3Q9P`.
+2. In the admin app, **Payments > New** lists the request. Open it and press **Send details**: the plan summary, amount, bank details, online payment link and the slip upload link go to the client by email and/or WhatsApp (through the n8n notifier), or you can use the WhatsApp/email buttons yourself.
+3. The client pays (bank deposit or online transfer) and uploads the slip or receipt with the upload link. The code is already in the link.
+4. n8n saves the file to Google Drive, reads payer name, amount, date and reference with OpenAI, and stores it in the `payment_slip` table against the request. The request moves to **Payments > To verify** and you get an email.
+5. Check the slip against your bank statement and press **Approve** (activates the plan and tells the client) or **Reject** with a reason. Slips with no valid code appear under **Unmatched**, where you can link them to a request.
+
+### n8n workflows (created unpublished)
+| Workflow | What it does | Put its URL in admin Settings |
+|---|---|---|
+| Tuition Manager - payment slip upload form | Public form, saves the slip to Drive as `<CODE> - <payer> - <date>` | Slip upload form = `https://<n8n>/form/tcm-payment-slip` |
+| Tuition Manager - payment slip processor | Watches the Drive folder, AI reads the slip, saves to Postgres, emails you | - |
+| Tuition Manager - client payment notifier | Webhook the admin app calls to email/WhatsApp the client | n8n notify webhook = `https://<n8n>/webhook/tcm-notify` |
+
+### One-time setup
+1. **Railway app variables:** add `N8N_DB_PASSWORD` (at least 16 characters) and redeploy. On start the app enables the database login `n8n_slips`, which can only record slips and mark requests as "slip received"; it cannot read clients, students or anything else.
+2. **Railway Postgres:** turn on the public network (TCP proxy) and note host and port from `DATABASE_PUBLIC_URL`.
+3. **n8n Postgres credential** "Tuition Manager DB (n8n_slips)": that host, port and database, user `n8n_slips`, password = `N8N_DB_PASSWORD`, SSL on. Select it in **Save slip to Tuition Manager DB**.
+4. **Google Drive:** create a folder (e.g. "TCM Payment Slips"); put its ID in the upload form's Drive node and in the processor's trigger.
+5. **Processor Config node:** your email, sender address, admin app link.
+6. **Notifier:** Header Auth credential "Tuition Manager automation key" with name `Authorization`, value `Bearer <AUTOMATION_KEY>`; set the billing WhatsApp instance and sender email in its Config node.
+7. Publish the three workflows, then fill **Admin > Settings**: bank details, online payment link, slip upload form URL, n8n notify webhook.
+
+The exact query n8n runs is in `n8n/slip-query.sql`.
+
 ## Platform admin (for you)
 
 A separate admin area at `/admin` with its own login. Client logins cannot open it and admin logins cannot open a client's app.

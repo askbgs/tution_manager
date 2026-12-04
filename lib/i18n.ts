@@ -139,6 +139,10 @@ const ta: Record<string, string> = {
   'Your students, fees and records are safe.': 'உங்கள் மாணவர்கள், கட்டணங்கள், பதிவுகள் பாதுகாப்பாக உள்ளன.',
   'New sign-ups are closed at the moment.': 'புதிய பதிவுகள் தற்போது மூடப்பட்டுள்ளன.', 'Start your free trial': 'இலவச சோதனையைத் தொடங்குங்கள்', days: 'நாட்கள்', 'No payment needed.': 'கட்டணம் தேவையில்லை.',
   'Invite code': 'அழைப்புக் குறியீடு', 'Your account is paused': 'உங்கள் கணக்கு இடைநிறுத்தப்பட்டுள்ளது', 'Please contact support.': 'உதவிக்கு எங்களைத் தொடர்புகொள்ளுங்கள்.', Questions: 'கேள்விகள்',
+  'Your plan request': 'உங்கள் திட்டக் கோரிக்கை', 'Request code': 'கோரிக்கைக் குறியீடு', '1 month': '1 மாதம்', '12 months (2 months free)': '12 மாதங்கள் (2 மாதம் இலவசம்)',
+  'New request': 'புதிய கோரிக்கை', 'Payment details sent': 'கட்டண விவரம் அனுப்பப்பட்டது', 'Slip received, to verify': 'ரசீது கிடைத்தது, சரிபார்க்கப்படுகிறது', 'Slip received': 'ரசீது கிடைத்தது',
+  'Approved and activated': 'அங்கீகரிக்கப்பட்டு செயல்படுத்தப்பட்டது', Rejected: 'நிராகரிக்கப்பட்டது', Activated: 'செயல்படுத்தப்பட்டது', 'We could not confirm the payment.': 'கட்டணத்தை உறுதிப்படுத்த முடியவில்லை.',
+  'Payment details and slip upload': 'கட்டண விவரமும் ரசீது பதிவேற்றமும்', Period: 'காலம்', Monthly: 'மாதாந்தம்', Yearly: 'வருடாந்தம்', '2 months free': '2 மாதம் இலவசம்',
   'Nothing here yet.': 'இன்னும் எதுவும் இல்லை.',
 };
 export async function getT() {

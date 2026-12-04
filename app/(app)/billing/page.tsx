@@ -5,11 +5,15 @@ import { getT } from '@/lib/i18n';
 import { loadStatus, PAID, PLANS, priceText, usage } from '@/lib/plans';
 import { requestPlan } from '../../actions';
 import { getSettings } from '@/lib/settings';
+import Link from 'next/link';
+import { STATUS, periodText } from '@/lib/payments';
+import { money } from '@/lib/util';
 import { Icon } from '../../icons';
 import { Notice, PageHead, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser({ allowEnded: true }), { t } = await getT(), cfg = await getSettings();
-  const { s, use } = await tenant(u.institute_id, async (q) => ({ s: await loadStatus(q, u.institute_id), use: await usage(q, u.institute_id) }));
+  const { s, use, req } = await tenant(u.institute_id, async (q) => ({ s: await loadStatus(q, u.institute_id), use: await usage(q, u.institute_id),
+    req: (await q("SELECT * FROM plan_request WHERE status IN ('requested','sent','slip_received','rejected') ORDER BY id DESC LIMIT 1"))[0] }));
   const meters: [string, string, number, number | null][] = [['users', t('Active students'), use.students, s.plan.students], ['user', t('Staff logins'), use.staff, s.plan.staff], ['send', t('SMS units this month'), use.sms, s.plan.sms]];
   const state = !s.active ? `${t('Ended on')} ${s.end}` : s.trial ? `${s.daysLeft} ${t('days left')} · ${t('ends')} ${s.end}` : `${t('Active until')} ${s.end}`;
   const features = (k: (typeof PAID)[number]) => { const p = PLANS[k]; return [`${t('Up to')} ${p.students} ${t('active students')}`, p.staff === null ? t('Unlimited staff logins') : p.staff === 1 ? t('Owner login only') : `${p.staff} ${t('staff logins')}`, `${p.sms.toLocaleString('en')} ${t('SMS units a month')}`, t('WhatsApp and email reminders'), t('Attendance, fees, receipts, reports')]; };
@@ -28,6 +32,14 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         return <div key={label} className="meter"><div className="bl"><span><Icon name={icon} />{label}</span><b>{used} / {max === null ? '∞' : max}</b></div>
           <span className={`hbar ${pct >= 90 ? 'warnbar' : ''}`}><i style={{ width: `${pct}%` }} /></span></div>; })}</div>
     </section>
+    {req && <section className={`card reqcard ${req.status}`}><div className="reqhead"><div><small className="muted">{t('Your plan request')}</small>
+        <h2>{PLANS[req.plan as keyof typeof PLANS].name} · {t(periodText(req.months))} · {money(req.amount_cents)}</h2>
+        <p className="muted">{t('Request code')}: <b className="code">{req.code}</b></p></div><span className={`badge ${STATUS[req.status][1]}`}>{t(STATUS[req.status][0])}</span></div>
+      <ol className="steps">{[['requested', t('Requested')], ['sent', t('Payment details sent')], ['slip_received', t('Slip received')], ['approved', t('Activated')]].map(([k, l], i) => {
+        const order = ['requested', 'sent', 'slip_received', 'approved'], at = order.indexOf(req.status === 'rejected' ? 'sent' : req.status);
+        return <li key={k} className={i <= at ? 'done' : ''}><span>{i + 1}</span>{l}</li>; })}</ol>
+      {req.status === 'rejected' && <p className="danger-text">{t('We could not confirm the payment.')} {req.decision_note}</p>}
+      <Link href={`/pay/${req.code}`} className="btn"><Icon name="upload" />{t('Payment details and slip upload')}</Link></section>}
     <h2>{t('Plans')}</h2>
     <div className="plans">{PAID.map((k) => { const p = PLANS[k], cur = !s.trial && s.key === k, pop = k === 'institute', fits = use.students <= p.students && (p.staff === null || use.staff <= p.staff);
       return <div key={k} className={`card plan ${pop ? 'pop' : ''} ${cur ? 'cur' : ''}`}>
@@ -35,7 +47,9 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <h3>{p.name}</h3><div className="price">{priceText(p)}<small> / {t('month')}</small></div>
         <ul>{features(k).map((x) => <li key={x}><Icon name="check" />{x}</li>)}</ul>
         {cur ? <span className="badge good big">{t('Current plan')}</span> : s.requested === k ? <span className="badge warn big">{t('Requested')}</span> :
-          <form action={requestPlan}><input type="hidden" name="plan" value={k} /><button className={pop ? '' : 'secondary'} disabled={!fits} title={fits ? '' : t('You have more students or staff than this plan allows')}>{t('Choose')} {p.name}</button></form>}
+          <form action={requestPlan} className="planform"><input type="hidden" name="plan" value={k} />
+            <select name="months" aria-label={t('Period')} defaultValue="1"><option value="1">{t('Monthly')} · {priceText(p)}</option><option value="12">{t('Yearly')} · {money(p.priceCents * 10).replace('.00', '')} ({t('2 months free')})</option></select>
+            <button className={pop ? '' : 'secondary'} disabled={!fits} title={fits ? '' : t('You have more students or staff than this plan allows')}>{t('Choose')} {p.name}</button></form>}
         {!fits && !cur && <small className="muted">{t('You have more students or staff than this plan allows')}</small>}
       </div>; })}</div>
     <section className="card paynote"><span className="lico"><Icon name="wallet" /></span><div><b>{t('How payment works')}</b>

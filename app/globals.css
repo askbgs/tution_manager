@@ -561,3 +561,26 @@ textarea{font:inherit;color:var(--ink);padding:10px 12px;border:1px solid var(--
 @media (max-width:860px){.aclients .prow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who go" "chips chips" "stu seen"}
   .aclients .who{grid-area:who}.aclients .chips{grid-area:chips}.aclients .stu{grid-area:stu}.aclients .seen{grid-area:seen;justify-content:flex-end}.aclients .go{grid-area:go}}
 .aright{margin-left:auto}
+/* plan requests and the public pay page */
+.reqcard{border-left:4px solid #f59e0b}.reqcard.approved{border-left-color:#22c55e}.reqcard.rejected{border-left-color:#ef4444}.reqcard.sent{border-left-color:#3b82f6}
+.reqhead{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}.reqhead h1,.reqhead h2{margin:2px 0 4px}
+.code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.06em;background:var(--brand-soft);color:var(--brand);padding:2px 8px;border-radius:6px}
+.steps{list-style:none;display:flex;gap:6px;flex-wrap:wrap;padding:0;margin:14px 0}
+.steps li{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 6px;border-radius:999px;background:var(--bg);color:var(--muted);font-size:13px;font-weight:600}
+.steps li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:var(--line);font-size:12px}
+.steps li.done{color:var(--ink)}.steps li.done span{background:#22c55e;color:#fff}
+.planform{display:flex;flex-direction:column;gap:8px}.planform select{width:100%}
+.paypage{min-height:100vh;padding:24px 16px 80px;background:radial-gradient(circle at 15% 0%,color-mix(in srgb,var(--brand-2) 18%,transparent),transparent 45%),var(--bg)}
+.paybox{max-width:560px;margin:0 auto}.payhead{display:flex;gap:12px;align-items:center;margin:8px 0 18px}.payhead b{display:block}.payhead small{color:var(--muted)}
+.paybox h1{font-size:22px}.paybox h2{display:flex;align-items:center;gap:8px;font-size:17px;margin:0 0 10px}
+.paysum{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:14px 0 8px}.paysum div{padding:12px;border-radius:12px;background:var(--bg)}.paysum small{display:block;color:var(--muted);font-size:12.5px}.paysum b{font-size:18px}
+.bank{white-space:pre-wrap;font:inherit;margin:0;padding:12px;border-radius:12px;background:var(--bg);border:1px dashed var(--line)}
+@media (max-width:420px){.paysum{grid-template-columns:1fr}}
+.slips{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.slip{padding:14px;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.slipgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;width:100%}
+.slipgrid small{display:block;color:var(--muted);font-size:12px}.slipgrid b{display:block;margin-bottom:4px}
+.slips li.card{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin:0}.slipinfo{display:flex;flex-direction:column;gap:3px;min-width:0}
+.apay .plist-head,.apay .prow{grid-template-columns:minmax(200px,1.4fr) minmax(150px,1fr) 120px minmax(200px,1.3fr) 24px}
+@media (max-width:860px){.apay .prow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who go" "plan amt" "chips chips"}
+  .apay .who{grid-area:who}.apay .prow>.pcell:nth-child(2){grid-area:plan}.apay .amt2{grid-area:amt;justify-content:flex-end}.apay .chips{grid-area:chips}.apay .go{grid-area:go}}

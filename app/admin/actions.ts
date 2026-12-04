@@ -9,8 +9,9 @@ import { system, tenant } from '@/lib/db';
 import { activatePlan, log } from '@/lib/plan-admin';
 import { activeSql, PLANS, SMS_OVER, type PlanKey } from '@/lib/plans';
 import { queueFeeReminders } from '@/lib/reminders';
-import { DEFAULTS } from '@/lib/settings';
-import { cents, isDate, today, UserError } from '@/lib/util';
+import { DEFAULTS, getSettings } from '@/lib/settings';
+import { decisionMessage, notifyClient } from '@/lib/payments';
+import { cents, isDate, phone as normPhone, today, UserError } from '@/lib/util';
 
 const tries = new Map<string, { n: number; until: number }>();
 const ip = async () => { const h = await headers(); return (h.get('x-forwarded-for') ?? '').split(',').map((x) => x.trim()).filter(Boolean).pop() || 'local'; };
@@ -119,7 +120,7 @@ export async function adminSaveSettings(f: FormData) {
     if (!['open', 'invite', 'closed'].includes(v.signup_mode)) throw new UserError('Choose a sign-up mode');
     if (v.signup_mode === 'invite' && v.invite_code.length < 4) throw new UserError('Invite code needs at least 4 characters');
     const d = Number(v.trial_days); if (!Number.isInteger(d) || d < 1 || d > 60) throw new UserError('Trial length must be 1 to 60 days');
-    if (v.n8n_url && !/^https?:\/\//.test(v.n8n_url)) throw new UserError('The n8n link must start with https://');
+    for (const k of ['n8n_url', 'online_payment_url', 'slip_upload_url', 'n8n_notify_url']) if (v[k] && !/^https?:\/\//.test(v[k])) throw new UserError('Links must start with https://');
     await system(async (q) => {
       for (const [k, val] of Object.entries(v)) await q('INSERT INTO platform_setting (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()', [k, val]);
       await log(q, a.id, null, 'Settings saved');
@@ -144,5 +145,87 @@ export async function adminToggleAdmin(f: FormData) {
     if (id === a.id) throw new UserError('You cannot disable your own account');
     await system(async (q) => { await q('UPDATE platform_admin SET active=NOT active WHERE id=$1', [id]); await log(q, a.id, null, 'Admin enabled/disabled', `#${id}`); });
     return 'Saved';
+  }, opts);
+}
+
+// ---------- Plan requests and payment slips ----------
+
+async function loadReq(id: number) {
+  const [r] = await system((q) => q(`SELECT r.*, i.name AS institute, i.phone AS inst_phone, u.name AS owner, u.email FROM plan_request r JOIN institute i ON i.id=r.institute_id
+    LEFT JOIN app_user u ON u.institute_id=r.institute_id AND u.role='owner' WHERE r.id=$1`, [id]));
+  if (!r) throw new UserError('Request not found');
+  return r;
+}
+const cleanPhone = (v: string) => { try { return normPhone(v); } catch { throw new UserError('Enter a valid Sri Lankan phone number for WhatsApp'); } };
+
+export async function adminSendDetails(f: FormData) {
+  const a = await requireAdmin(), id = Number(str(f, 'id'));
+  await done(`/admin/payments/${id}`, async () => {
+    const r = await loadReq(id);
+    if (!['requested', 'sent'].includes(r.status)) throw new UserError('Payment details can only be sent for an open request');
+    const channels = await notifyClient(await getSettings(), { code: r.code, channels: f.getAll('channels').map(String), email: str(f, 'email') || null,
+      phone: str(f, 'phone') ? cleanPhone(str(f, 'phone')) : null, subject: str(f, 'subject').slice(0, 200), text: str(f, 'text').slice(0, 4000) });
+    await system(async (q) => { await q("UPDATE plan_request SET status='sent', sent_at=now(), sent_via=$2, updated_at=now() WHERE id=$1", [id, channels.join(', ')]);
+      await log(q, a.id, r.institute_id, 'Payment details sent', `${r.code} by ${channels.join(' and ')}`); });
+    return `Payment details sent by ${channels.join(' and ')}`;
+  }, opts);
+}
+export async function adminMarkSent(f: FormData) {
+  const a = await requireAdmin(), id = Number(str(f, 'id'));
+  await done(`/admin/payments/${id}`, async () => {
+    const r = await loadReq(id);
+    await system(async (q) => { await q("UPDATE plan_request SET status='sent', sent_at=now(), sent_via='manual', updated_at=now() WHERE id=$1 AND status='requested'", [id]);
+      await log(q, a.id, r.institute_id, 'Payment details marked as sent', r.code); });
+    return 'Marked as sent';
+  }, opts);
+}
+export async function adminApprove(f: FormData) {
+  const a = await requireAdmin(), id = Number(str(f, 'id'));
+  await done(`/admin/payments/${id}`, async () => {
+    const r = await loadReq(id), cfg = await getSettings();
+    if (!['requested', 'sent', 'slip_received'].includes(r.status)) throw new UserError('This request is already closed');
+    const amount = cents(str(f, 'amount')), method = str(f, 'method') === 'online' ? 'online' : 'bank';
+    const until = await system(async (q) => {
+      const u = await activatePlan(q, a.id, r.institute_id, r.plan, r.months, { amountCents: amount, method, reference: str(f, 'reference').slice(0, 120) || r.code });
+      await q("UPDATE plan_request SET status='approved', decided_at=now(), decided_by=$2, updated_at=now() WHERE id=$1", [id, a.id]);
+      await q("UPDATE plan_request SET status='cancelled', updated_at=now() WHERE institute_id=$1 AND id<>$2 AND status IN ('requested','sent')", [r.institute_id, id]);
+      return u;
+    });
+    let note = '';
+    if (f.get('notify') === 'on') {
+      const m = decisionMessage(r, true, until, '', cfg);
+      try { await notifyClient(cfg, { code: r.code, channels: ['email', 'whatsapp'], email: r.email, phone: r.inst_phone ? cleanPhone(r.inst_phone) : null, ...m }); note = ' The client was notified.'; }
+      catch (e: any) { note = ` The plan is active, but the notification failed: ${e.message}`; }
+    }
+    return `Approved. ${r.institute} is on the ${PLANS[r.plan as PlanKey].name} plan until ${until}.${note}`;
+  }, opts);
+}
+export async function adminReject(f: FormData) {
+  const a = await requireAdmin(), id = Number(str(f, 'id'));
+  await done(`/admin/payments/${id}`, async () => {
+    const r = await loadReq(id), reason = str(f, 'reason').slice(0, 300), cfg = await getSettings();
+    if (!reason) throw new UserError('Give a reason so the client knows what to fix');
+    await system(async (q) => { await q("UPDATE plan_request SET status='rejected', decision_note=$3, decided_at=now(), decided_by=$2, updated_at=now() WHERE id=$1", [id, a.id, reason]);
+      await log(q, a.id, r.institute_id, 'Payment rejected', `${r.code}: ${reason}`); });
+    let note = '';
+    if (f.get('notify') === 'on') {
+      try { await notifyClient(cfg, { code: r.code, channels: ['email', 'whatsapp'], email: r.email, phone: r.inst_phone ? cleanPhone(r.inst_phone) : null, ...decisionMessage(r, false, null, reason, cfg) }); note = ' The client was notified.'; }
+      catch (e: any) { note = ` Notification failed: ${e.message}`; }
+    }
+    return `Rejected.${note}`;
+  }, opts);
+}
+export async function adminLinkSlip(f: FormData) {
+  const a = await requireAdmin();
+  await done('/admin/payments?f=unmatched', async () => {
+    const slip = Number(str(f, 'slip_id')), code = str(f, 'code').toUpperCase();
+    const n = await system(async (q) => {
+      const [r] = await q("SELECT id, institute_id FROM plan_request WHERE code=$1 AND status IN ('requested','sent','slip_received')", [code]);
+      if (!r) throw new UserError(`No open request with code ${code}`);
+      await q('UPDATE payment_slip SET request_id=$2, code=$3 WHERE id=$1', [slip, r.id, code]);
+      await q("UPDATE plan_request SET status='slip_received', updated_at=now() WHERE id=$1", [r.id]);
+      await log(q, a.id, r.institute_id, 'Slip linked to request', code); return r.id;
+    });
+    return { to: `/admin/payments/${n}`, msg: `Slip linked to ${code}` };
   }, opts);
 }
