@@ -99,6 +99,7 @@ How it works:
 3. The client pays (bank deposit or online transfer) and uploads the slip or receipt with the upload link. The code is already in the link.
 4. n8n saves the file to Google Drive, reads payer name, amount, date and reference with OpenAI, and stores it in the `payment_slip` table against the request. The request moves to **Payments > To verify** and you get an email.
 5. Check the slip against your bank statement and press **Approve** (activates the plan and tells the client) or **Reject** with a reason. Slips with no valid code appear under **Unmatched**, where you can link them to a request.
+6. **Delete request** (bottom of a request) removes duplicates, tests or spam. Type the request code to confirm. Its slips move to Unmatched unless you tick "also delete". Approved requests can't be deleted because they are the record of a paid plan. Every delete is written to the admin log.
 
 ### n8n workflows (created unpublished)
 | Workflow | What it does | Put its URL in admin Settings |

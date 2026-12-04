@@ -278,6 +278,18 @@ with sync_playwright() as p:
     check('less than expected' in ad.inner_text('main'), 'amount mismatch is flagged')
     ad.fill('[name=reason]', 'Amount does not match the Centre plan'); check('Rejected' in submit(ad, ad.get_by_role('button', name='Reject payment')) and 'could not confirm' in HOOK[-1]['text'], 'admin rejects with a reason and the client is told')
     bp.goto(B + '/billing'); check('Amount does not match' in bp.inner_text('.reqcard'), 'client sees why the payment was rejected')
+    rq = ad.url.split('?')[0]
+    ad.fill('[name=confirm]', 'TCM-WRONG1')
+    check(f'Type {code2} to confirm' in submit(ad, ad.get_by_role('button', name='Delete request')), 'delete needs the request code typed')
+    loose = ad.goto(B + '/admin/payments?f=unmatched') and ad.locator('.slips li').count()
+    ad.goto(rq); ad.fill('[name=confirm]', code2.lower())
+    r = submit(ad, ad.get_by_role('button', name='Delete request'))
+    check(f'Request {code2} deleted' in r and 'moved to Unmatched' in r and '/admin/payments' in ad.url, 'admin deletes a request')
+    ad.goto(B + '/admin/payments?f=unmatched'); check(ad.locator('.slips li').count() == loose + 1, 'its slip is kept as unmatched')
+    check(ad.goto(rq).status == 404, 'deleted request is gone')
+    bp.goto(B + '/billing'); check(bp.locator('.reqcard').count() == 0 and code2 not in bp.inner_text('main'), 'client no longer sees the deleted request')
+    ad.goto(B + '/admin/payments?f=approved'); ad.locator('.prow', has_text=code).click(); ad.wait_for_selector('.hero')
+    check(ad.locator('[name=confirm]').count() == 0 and 'cannot be deleted' in ad.inner_text('main'), 'approved requests cannot be deleted')
     ad.set_viewport_size({'width': 390, 'height': 820})
     for path in ['/admin', '/admin/clients', cl.replace(B, ''), '/admin/automation', '/admin/settings', '/admin/payments', '/admin/payments?f=closed', '/admin/payments?f=approved', '/pay/' + code]:
         ad.goto(B + path); wide = ad.evaluate(OVERFLOW); check(not wide, f'admin page fits a phone: {path} {wide}')

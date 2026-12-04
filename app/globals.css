@@ -584,3 +584,4 @@ textarea{font:inherit;color:var(--ink);padding:10px 12px;border:1px solid var(--
 .apay .plist-head,.apay .prow{grid-template-columns:minmax(200px,1.4fr) minmax(150px,1fr) 120px minmax(200px,1.3fr) 24px}
 @media (max-width:860px){.apay .prow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"who go" "plan amt" "chips chips"}
   .apay .who{grid-area:who}.apay .prow>.pcell:nth-child(2){grid-area:plan}.apay .amt2{grid-area:amt;justify-content:flex-end}.apay .chips{grid-area:chips}.apay .go{grid-area:go}}
+.dangerzone{border-color:#fecaca}.dangerzone h2{color:#b91c1c}

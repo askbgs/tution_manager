@@ -5,7 +5,7 @@ import { payUrl, paymentMessage, periodText, STATUS } from '@/lib/payments';
 import { PLANS } from '@/lib/plans';
 import { getSettings } from '@/lib/settings';
 import { money } from '@/lib/util';
-import { adminApprove, adminMarkSent, adminReject, adminSendDetails } from '../../../actions';
+import { adminApprove, adminDeleteRequest, adminMarkSent, adminReject, adminSendDetails } from '../../../actions';
 import { Icon } from '../../../../icons';
 import { Field, Notice, type SP } from '../../../../ui';
 import { when } from '../../../fmt';
@@ -66,5 +66,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <Field label="Reason" hint="The client sees this"><input name="reason" maxLength={300} placeholder="e.g. Payment not found in our account" required /></Field>
           <label className="check"><input type="checkbox" name="notify" defaultChecked />Tell the client by email and WhatsApp</label>
           <button className="secondary danger-text">Reject payment</button></form></section>
-    </div>}</>;
+    </div>}
+
+    {r.status !== 'approved' && <section className="card dangerzone"><div className="card-head"><h2>Delete request</h2><small className="muted">Removes this request for good. The client is not told. Use it for duplicates, tests or spam.</small></div>
+      <form action={adminDeleteRequest} className="stackform"><input type="hidden" name="id" value={id} />
+        {d.slips.length > 0 && <label className="check"><input type="checkbox" name="slips" />Also delete its {d.slips.length} payment slip{d.slips.length > 1 ? 's' : ''} (otherwise they move to Unmatched slips; the files stay in Google Drive)</label>}
+        <div className="row"><Field label={`Type ${r.code} to confirm`}><input name="confirm" required autoComplete="off" aria-label="Confirm code" /></Field></div>
+        <button className="secondary danger-text"><Icon name="trash" />Delete request</button></form></section>}
+    {r.status === 'approved' && <p className="muted small">Approved requests are kept as the record of a paid plan and cannot be deleted.</p>}</>;
 }

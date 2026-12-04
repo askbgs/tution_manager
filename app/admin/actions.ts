@@ -215,6 +215,27 @@ export async function adminReject(f: FormData) {
     return `Rejected.${note}`;
   }, opts);
 }
+export async function adminDeleteRequest(f: FormData) {
+  const a = await requireAdmin(), id = Number(str(f, 'id'));
+  await done(`/admin/payments/${id}`, async () => {
+    const withSlips = f.get('slips') === 'on';
+    const r = await system(async (q) => {
+      const [r] = await q('SELECT id, institute_id, code, status FROM plan_request WHERE id=$1 FOR UPDATE', [id]);
+      if (!r) throw new UserError('Request not found');
+      if (str(f, 'confirm').toUpperCase() !== r.code) throw new UserError(`Type ${r.code} to confirm`);
+      if (r.status === 'approved') throw new UserError('Approved requests are the record of a paid plan and cannot be deleted');
+      const slips = (await q(withSlips ? 'DELETE FROM payment_slip WHERE request_id=$1 RETURNING id' : 'SELECT id FROM payment_slip WHERE request_id=$1', [id])).length;
+      await q('DELETE FROM plan_request WHERE id=$1', [id]);
+      await q(`UPDATE institute SET requested_plan=NULL, requested_at=NULL WHERE id=$1
+        AND NOT EXISTS (SELECT 1 FROM plan_request WHERE institute_id=$1 AND status IN ('requested','sent','slip_received'))`, [r.institute_id]);
+      await log(q, a.id, r.institute_id, 'Plan request deleted', `${r.code} (${r.status})${slips ? `, ${slips} slip(s) ${withSlips ? 'deleted' : 'moved to unmatched'}` : ''}`);
+      return { ...r, slips };
+    });
+    const tab = ({ slip_received: 'verify', requested: 'new', sent: 'sent' } as Record<string, string>)[r.status] ?? 'closed';
+    const extra = !r.slips ? '' : withSlips ? ` ${r.slips} slip(s) deleted too.` : ` ${r.slips} slip(s) moved to Unmatched slips.`;
+    return { to: `/admin/payments?f=${tab}`, msg: `Request ${r.code} deleted.${extra}` };
+  }, opts);
+}
 export async function adminLinkSlip(f: FormData) {
   const a = await requireAdmin();
   await done('/admin/payments?f=unmatched', async () => {
