@@ -119,6 +119,9 @@ const ta: Record<string, string> = {
   "Save your Excel sheet as \"CSV UTF-8\". Up to 500 KB.": 'Excel தாளை "CSV UTF-8" ஆகச் சேமியுங்கள். 500 KB வரை.',
   'If any row has a problem, nothing is imported and the row number is shown. Students already on the list are skipped.': 'ஏதாவது வரிசையில் பிழை இருந்தால் எதுவும் சேர்க்கப்படாது; வரிசை எண் காட்டப்படும். ஏற்கனவே உள்ள மாணவர்கள் தவிர்க்கப்படுவர்.',
   'Saving…': 'சேமிக்கிறது…',
+  'n8n is connected': 'n8n இணைக்கப்பட்டுள்ளது', 'n8n is not connected': 'n8n இணைக்கப்படவில்லை', 'Last checked': 'கடைசியாகச் சரிபார்த்தது', 'just now': 'இப்போது', 'min ago': 'நிமிடங்களுக்கு முன்',
+  'The n8n workflow has not checked in yet. Import it, add the app address and key, then publish it.': 'n8n workflow இன்னும் இணையவில்லை. செயலியின் முகவரியையும் key ஐயும் சேர்த்து publish செய்யுங்கள்.',
+  'Messages wait here until n8n checks in again.': 'n8n மீண்டும் இணையும் வரை செய்திகள் இங்கே காத்திருக்கும்.',
   'Nothing here yet.': 'இன்னும் எதுவும் இல்லை.',
 };
 export async function getT() {

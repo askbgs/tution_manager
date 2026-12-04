@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { createStudent } from '../../actions';
 import { ActionForm, ModalButton } from '../../modal';
-import { StudentFields } from '../../student-form';
+import { StudentFieldsCompact } from '../../student-form';
 import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
@@ -32,7 +32,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     <div className="phead"><div><h1>{t('Students')}</h1><p className="sub">{d.counts.active} {t('active')} · {d.counts.all} {t('total')}</p></div>
       <div className="phead-actions"><a href="/students/import" className="btn secondary"><Icon name="upload" />{t('Import CSV')}</a><Suspense fallback={<a href="/students/new" className="btn"><Icon name="userplus" />{t('Add student')}</a>}>
         <ModalButton label={t('Add student')} icon={<Icon name="userplus" />} title={t('Add student')} sub={t('After saving, enrol the student in a class from the class page.')} openParam="add">
-          <ActionForm action={createStudent} submit={t('Add student')} cancel={t('Cancel')} saving={t('Saving…')}><StudentFields t={t} /></ActionForm>
+          <ActionForm action={createStudent} submit={t('Add student')} cancel={t('Cancel')} saving={t('Saving…')}><StudentFieldsCompact t={t} /></ActionForm>
         </ModalButton></Suspense></div></div>
     <Notice sp={sp} />
     <div className="toolbar">

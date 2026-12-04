@@ -68,6 +68,10 @@ CREATE TABLE IF NOT EXISTS message (
   FOREIGN KEY (institute_id, student_id) REFERENCES student (institute_id, id) ON DELETE CASCADE,
   FOREIGN KEY (institute_id, invoice_id) REFERENCES invoice (institute_id, id));
 
+-- One row: when the n8n workflow last called the app, so the Reminders page can show it is connected.
+CREATE TABLE IF NOT EXISTS automation_status (
+  id int PRIMARY KEY DEFAULT 1 CHECK (id = 1), last_seen timestamptz, last_claimed int NOT NULL DEFAULT 0);
+
 CREATE OR REPLACE VIEW invoice_balance WITH (security_invoker = true) AS
   SELECT i.*, COALESCE(p.paid,0)::bigint AS paid_cents, (i.amount_cents - COALESCE(p.paid,0))::bigint AS balance_cents
   FROM invoice i LEFT JOIN (SELECT invoice_id, SUM(amount_cents) paid FROM payment WHERE NOT voided GROUP BY invoice_id) p

@@ -13,6 +13,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const d = await tenant(u.institute_id, async (q) => ({
     c: (await q(`SELECT count(*)::int AS all, count(*) FILTER (WHERE status IN ('queued','sending'))::int AS queued, count(*) FILTER (WHERE status='sent')::int AS sent,
                         count(*) FILTER (WHERE status='failed')::int AS failed, count(*) FILTER (WHERE status='cancelled')::int AS cancelled FROM message`))[0],
+    seen: (await q('SELECT last_seen FROM automation_status WHERE id=1'))[0]?.last_seen as Date | undefined,
     rows: await q(`SELECT m.*, s.name FROM message m JOIN student s ON s.id=m.student_id
                     WHERE $1='all' OR m.status=$1 OR ($1='queued' AND m.status='sending') ORDER BY m.updated_at DESC, m.id DESC LIMIT 200`, [st]),
   }));
@@ -20,6 +21,11 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   return <><PageHead title={t('Reminders')} sub={t('Messages to parents, sent by your n8n workflow')}>
       <form action={runReminders}><button><Icon name="send" />{t('Queue due reminders now')}</button></form></PageHead>
     <Notice sp={sp} />
+    {(() => {
+      const mins = d.seen ? Math.round((Date.now() - +new Date(d.seen)) / 60000) : null, ok = mins !== null && mins <= 30;
+      return <div className={`card conn ${ok ? 'on' : 'off'}`}><span className="conn-dot" /><div><b>{ok ? t('n8n is connected') : t('n8n is not connected')}</b>
+        <small>{mins === null ? t('The n8n workflow has not checked in yet. Import it, add the app address and key, then publish it.') : `${t('Last checked')} ${mins < 1 ? t('just now') : `${mins} ${t('min ago')}`}${ok ? '' : ` · ${t('Messages wait here until n8n checks in again.')}`}`}</small></div></div>;
+    })()}
     <div className="kpis">
       <Kpi icon="clock" label={t('Waiting')} value={d.c.queued} tone="" /><Kpi icon="send" label={t('Sent')} value={d.c.sent} tone="good" /><Kpi icon="alert" label={t('Failed')} value={d.c.failed} tone={d.c.failed ? 'bad' : ''} />
     </div>

@@ -9,9 +9,12 @@ export async function POST(req: Request) {
     await q(`UPDATE message m SET status='cancelled', updated_at=now() FROM student s
               WHERE m.student_id=s.id AND m.status='queued' AND (NOT s.consent OR NOT s.active)`);
     // Claiming marks rows 'sending', so overlapping runs cannot pick up the same message.
-    return q(`UPDATE message SET status='sending', updated_at=now() WHERE id IN
+    const rows = await q(`UPDATE message SET status='sending', updated_at=now() WHERE id IN
                 (SELECT id FROM message WHERE status='queued' ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED)
               RETURNING id, channel, recipient, body, kind, language, params`);
+    await q(`INSERT INTO automation_status (id,last_seen,last_claimed) VALUES (1,now(),$1)
+             ON CONFLICT (id) DO UPDATE SET last_seen=now(), last_claimed=$1`, [rows.length]);
+    return rows;
   });
   return Response.json({ messages });
 }

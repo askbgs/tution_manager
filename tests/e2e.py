@@ -58,7 +58,7 @@ with sync_playwright() as p:
 
     # Students: add and edit pages
     a.goto(B + '/students'); a.get_by_role('button', name='Add student').click(); dlg = a.locator('dialog.dlg')
-    check(dlg.is_visible(), 'add student opens a popup'); a.wait_for_timeout(400); shot(a, 'student-modal', False)
+    check(dlg.is_visible(), 'add student opens a popup'); a.wait_for_timeout(400); shot(a, 'student-modal', False); check(a.evaluate("(() => { const b = document.querySelector('dialog.dlg .dlg-body'); return b.scrollHeight <= b.clientHeight + 1; })()"), 'popup fits without scrolling (desktop)')
     a.keyboard.press('Escape'); check(not dlg.is_visible(), 'Escape closes the popup')
     a.goto(B + '/students?add=1'); dlg.wait_for(state='visible'); a.wait_for_timeout(300); check(dlg.is_visible() and 'add=1' not in a.url, 'link opens the popup')
     dlg.locator('[name=name]').fill('Priya Test'); dlg.locator('[name=parent_phone]').fill('12')
@@ -94,6 +94,7 @@ with sync_playwright() as p:
     a.get_by_role('button', name='All present').click(); check(a.get_by_label('Kavin').is_checked(), 'mark all present')
 
     # Reminders
+    a.goto(B + '/reminders'); check('not connected' in a.inner_text('.conn'), 'not connected before n8n checks in')
     a.goto(B + '/settings'); shot(a, 'settings'); a.fill('[name=remind_before]', '20'); submit(a, a.get_by_role('button', name='Save', exact=True))
     check(api('queue', key='wrong' * 8)[0] == 401, 'automation API rejects wrong key')
     first = api('queue')[1]['queued']; second = api('queue')[1]['queued']
@@ -107,7 +108,7 @@ with sync_playwright() as p:
     check(api('pending')[1]['messages'] == [], 'claimed messages are not handed out twice')
     check(api('result', {'id': msgs[0]['id'], 'ok': True})[1]['updated'] == 1, 'result recorded')
     check(api('result', {'id': msgs[1]['id'], 'ok': False, 'error': 'provider rejected'})[1]['updated'] == 1, 'failure recorded')
-    a.goto(B + '/reminders'); check('Sent' in a.inner_text('.mlist') and 'Failed' in a.inner_text('.mlist'), 'message log'); shot(a, 'reminders')
+    a.goto(B + '/reminders'); check('n8n is connected' in a.inner_text('.conn'), 'connection status shown after n8n checks in'); check('Sent' in a.inner_text('.mlist') and 'Failed' in a.inner_text('.mlist'), 'message log'); shot(a, 'reminders')
     a.goto(B + '/reminders?status=failed'); check(a.locator('.mrow').count() == 1, 'reminder filter')
     check('Queued again' in submit(a, a.get_by_role('button', name='Retry')), 'retry failed message')
 
@@ -128,7 +129,7 @@ with sync_playwright() as p:
     a.goto(B + '/reports'); check('3,500.50' in a.inner_text('main'), 'reports'); shot(a, 'reports')
 
     # Phone layout, every page, in Tamil
-    a.set_viewport_size({'width': 390, 'height': 820}); a.goto(B + '/students?add=1'); a.locator('dialog.dlg').wait_for(state='visible'); a.wait_for_timeout(400); shot(a, 'm-student-modal', False); a.goto(B + '/students'); a.locator('.lang button:visible').first.click(); a.wait_for_selector('html[lang=ta]', state='attached')
+    a.set_viewport_size({'width': 390, 'height': 820}); a.goto(B + '/students?add=1'); a.locator('dialog.dlg').wait_for(state='visible'); a.wait_for_timeout(400); shot(a, 'm-student-modal', False); check(a.evaluate("(() => { const b = document.querySelector('dialog.dlg .dlg-body'); return b.scrollHeight <= b.clientHeight + 1; })()"), 'popup fits without scrolling (phone)'); a.goto(B + '/students'); a.locator('.lang button:visible').first.click(); a.wait_for_selector('html[lang=ta]', state='attached')
     for path in ['/', '/students', sid, sid + '/edit', '/students/new', '/students/import', '/classes', cls_url.replace(B, ''), '/classes/new', '/attendance', f'/attendance?class={cls_url.rsplit("/", 1)[1]}', '/fees', '/reminders', '/reports', '/settings', rhref]:
         a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')
     a.goto(B + '/fees'); check('கட்டணங்கள்' in a.inner_text('h1'), 'Tamil interface'); shot(a, 'm-fees')

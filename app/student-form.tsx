@@ -1,6 +1,18 @@
 import { saveStudent } from './actions';
 import { Icon } from './icons';
 import { Field } from './ui';
+/** Compact one-screen layout for the Add student popup. */
+export function StudentFieldsCompact({ t }: { t: (k: string) => string }) {
+  return <div className="cgrid">
+    <Field label={t('Name')}><input name="name" required placeholder="e.g. Kavin Raj" autoFocus /></Field>
+    <Field label={t('Parent name')}><input name="parent_name" /></Field>
+    <Field label={t('Parent phone')}><input name="parent_phone" type="tel" placeholder="077 123 4567" /></Field>
+    <Field label={t('Parent email')}><input name="parent_email" type="email" placeholder="parent@example.com" /></Field>
+    <Field label={t('Send by')}><select name="channel" defaultValue="whatsapp"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option></select></Field>
+    <Field label={t('Message language')}><select name="language" defaultValue="ta"><option value="ta">தமிழ்</option><option value="en">English</option></select></Field>
+    <label className="toggle-row span2"><input type="checkbox" name="consent" /><span><b>{t('Parent agreed to receive messages')}</b><small>{t('Required before any reminder is sent')}</small></span></label>
+  </div>;
+}
 /** The student fields, shared by the full-page form and the Add student popup. */
 export function StudentFields({ s, t }: { s?: any; t: (k: string) => string }) {
   return <>

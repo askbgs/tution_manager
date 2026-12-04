@@ -32,14 +32,20 @@ Messages are queued only for students whose parent consent is ticked.
 
 ## Reminders with n8n
 
-1. Import `n8n/reminders.workflow.json`.
-2. Edit the **Config** node (app URL, WhatsApp phone number ID, SMS URL, sender email).
-3. Create HTTP Header Auth credentials (`Authorization: Bearer <value>`):
-   - the app's `AUTOMATION_KEY` on *Queue due reminders*, *Claim messages*, *Report sent*, *Report failed*
-   - the WhatsApp Cloud API token on *Send WhatsApp template*
-   - your SMS provider's key on *Send SMS* (adjust the body to its API)
-4. Add an SMTP credential to *Send email*.
-5. Run once with a test student, then activate.
+The workflow **Tuition Manager - parent reminders (WhatsApp / SMS / Email)** is in your n8n (unpublished).
+Every 10 minutes, 7am-8pm Colombo time, it asks the app to queue due fee reminders, claims up to 20 waiting
+messages, sends each by WhatsApp (Evolution API or WhatsApp Cloud API), SMS (Notify.lk) or email (SMTP),
+and reports each result back. The Reminders page shows whether n8n has checked in during the last 30 minutes.
+
+Setup (also on the sticky note in the workflow):
+
+1. **Config** node: `appUrl` (your deployed app), `evolutionInstance` (the WhatsApp number to send from),
+   `notifyUserId` and `smsSenderId` (Notify.lk), `emailFrom`.
+2. Create a **Header Auth** credential: Name `Authorization`, Value `Bearer <AUTOMATION_KEY>`.
+   Pick it on *Queue due fee reminders*, *Claim waiting messages*, *Tell the app: sent* and *Tell the app: failed*.
+3. Set `whatsappProvider` to `evolution` (default) or `cloud`. The Cloud API needs the approved templates below
+   and `cloudPhoneNumberId`.
+4. Add a test student with your own number and parent consent, run the workflow once, check the Reminders page, then publish.
 
 ### WhatsApp templates to get approved (languages `en` and `ta`)
 
@@ -50,7 +56,7 @@ Messages are queued only for students whose parent consent is ticked.
 | tcm_overdue7 | Second reminder: {{1}}'s {{2}} class fee of {{3}} is still unpaid, due {{4}}. Thank you, {{5}}. |
 | tcm_absent | {{1}} was absent from the {{2}} class on {{3}}. Please contact {{4}}. |
 
-For the `ta` versions, adapt the Tamil wording in `lib/reminders.ts`, keeping the same variable numbers.
+Template names are `tcm_<kind>`; each needs an `en` and a `ta` version (8 in total). For the `ta` versions, adapt the Tamil wording in `lib/reminders.ts`, keeping the same variable numbers.
 
 ### Automation API (header `Authorization: Bearer <AUTOMATION_KEY>`)
 
