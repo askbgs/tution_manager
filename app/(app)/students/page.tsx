@@ -8,7 +8,7 @@ import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { money, today } from '@/lib/util';
 import { Icon } from '../../icons';
-import { Avatar, ChannelIcon } from '../../student-ui';
+import { Avatar, ChannelIcons } from '../../student-ui';
 import { Notice, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser(), { t } = await getT(), sp = await searchParams;
@@ -17,7 +17,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     counts: (await db(`SELECT count(*) FILTER (WHERE active) AS active, count(*) FILTER (WHERE NOT active) AS inactive, count(*) AS all,
       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM invoice_balance b WHERE b.student_id=s.id AND b.balance_cents>0 AND b.due_date<$1)) AS due FROM student s`, [today()]))[0],
     rows: await db(
-      `SELECT s.id,s.name,s.parent_name,s.parent_phone,s.parent_email,s.channel,s.consent,s.active,
+      `SELECT s.id,s.name,s.parent_name,s.parent_phone,s.parent_email,s.channel,s.channels,s.consent,s.active,
               COALESCE((SELECT json_agg(c.name ORDER BY c.name) FROM enrolment e JOIN class c ON c.id=e.class_id WHERE e.student_id=s.id AND e.active),'[]') AS classes,
               COALESCE((SELECT sum(balance_cents) FROM invoice_balance b WHERE b.student_id=s.id AND b.balance_cents>0 AND b.due_date<$2),0)::bigint AS overdue
          FROM student s
@@ -45,7 +45,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       {d.rows.map((s) => <Link key={s.id} href={`/students/${s.id}`} className={`prow ${s.active ? '' : 'dim'}`}>
         <span className="pcell who"><Avatar name={s.name} /><span><b>{s.name}</b><small>{s.parent_name ? `${t('Parent')}: ${s.parent_name}` : '—'}</small></span></span>
         <span className="pcell chips">{s.classes.length ? s.classes.map((c: string) => <span key={c} className="chip">{c}</span>) : <small className="muted">{t('No class')}</small>}</span>
-        <span className="pcell contact"><ChannelIcon c={s.channel} /><span>{(s.channel === 'email' ? s.parent_email : s.parent_phone) ?? '—'}{!s.consent && <small className="warn-text">{t('No consent')}</small>}</span></span>
+        <span className="pcell contact"><ChannelIcons cs={s.channels} /><span>{(s.channels.some((c: string) => c !== 'email') ? s.parent_phone : s.parent_email) ?? s.parent_email ?? '—'}{!s.consent && <small className="warn-text">{t('No consent')}</small>}</span></span>
         <span className="pcell due">{s.overdue > 0 ? <span className="badge bad">{money(s.overdue)}</span> : <span className="badge good">{t('Clear')}</span>}{!s.active && <span className="badge">{t('Inactive')}</span>}</span>
         <span className="pcell go"><Icon name="chevron" /></span>
       </Link>)}

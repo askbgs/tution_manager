@@ -155,3 +155,13 @@ GRANT USAGE ON SEQUENCE payment_slip_id_seq TO n8n_slips;
 DROP POLICY IF EXISTS n8n_slips ON plan_request;
 CREATE POLICY n8n_slips ON plan_request TO n8n_slips USING (true) WITH CHECK (true);
 REVOKE UPDATE (last_login_at) ON app_user FROM tcm_app;
+
+-- A parent can get messages on several channels. student.channel stays as the main one (its messages keep their old keys).
+ALTER TABLE student ADD COLUMN IF NOT EXISTS channels text[];
+UPDATE student SET channels = ARRAY[channel] WHERE channels IS NULL;
+ALTER TABLE student ALTER COLUMN channels SET DEFAULT ARRAY['whatsapp'], ALTER COLUMN channels SET NOT NULL;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'student_channels_ok') THEN
+    ALTER TABLE student ADD CONSTRAINT student_channels_ok CHECK (cardinality(channels) >= 1 AND channels <@ ARRAY['whatsapp','sms','email']::text[]);
+  END IF;
+END $$;

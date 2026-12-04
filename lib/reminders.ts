@@ -29,17 +29,26 @@ const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
 type Opts = { cls: string; date?: string; invoiceId?: number | null; amount?: number; time?: string; sessions?: Session[] };
 export async function queue(q: Q, studentId: number, kind: Kind, key: string, { cls, date = '', invoiceId = null, amount, time, sessions = [] }: Opts) {
   const [s] = await q('SELECT s.*, i.name AS institute FROM student s JOIN institute i ON i.id=s.institute_id WHERE s.id=$1', [studentId]);
-  const to = s?.channel === 'email' ? s.parent_email : s?.parent_phone;
-  if (!s || !s.active || !s.consent || !to) return 0;
+  if (!s || !s.active || !s.consent) return 0;
+  let n = 0;
+  for (const ch of (s.channels?.length ? s.channels : [s.channel]) as string[]) {
+    // The main channel keeps the plain key (as before multi-channel); others get "@channel", so each is sent once.
+    n += await queueOne(q, s, ch, ch === s.channel ? key : `${key}@${ch}`, kind, { cls, date, invoiceId, amount, time, sessions });
+  }
+  return n;
+}
+async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, { cls, date = '', invoiceId = null, amount, time, sessions = [] }: Opts) {
+  const to = channel === 'email' ? s.parent_email : s.parent_phone;
+  if (!to) return 0;
   const times = summary(sessions, s.language);
   if ((kind === 'timetable' || kind === 'timechange') && !times) return 0;
   let body = TEXT[s.language as 'en' | 'ta'][kind]({ student: s.name, cls, institute: s.institute, amount, date, time, times });
   // Typographic dashes and dots would make an English SMS Unicode (70 characters a unit instead of 160).
-  if (s.channel === 'sms') body = body.replace(/[–—]/g, '-').replace(/ · /g, '; ');
+  if (channel === 'sms') body = body.replace(/[–—]/g, '-').replace(/ · /g, '; ');
   // WhatsApp Business templates take the variable parts separately, in this order.
   // SMS counts against the plan's monthly allowance; over it, the message is logged as failed instead of sent.
   let units = 0, state = 'queued', why: string | null = null;
-  if (s.channel === 'sms') {
+  if (channel === 'sms') {
     units = smsUnits(body);
     const [i] = await q('SELECT plan FROM institute WHERE id=$1', [s.institute_id]);
     if ((await smsUsed(q, s.institute_id)) + units > PLANS[i.plan as keyof typeof PLANS].sms) { state = 'failed'; why = SMS_OVER; }
@@ -51,7 +60,7 @@ export async function queue(q: Q, studentId: number, kind: Kind, key: string, { 
     `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,sms_units,status,error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
      ON CONFLICT (institute_id,dedupe_key) DO UPDATE SET status=EXCLUDED.status, error=EXCLUDED.error, sms_units=EXCLUDED.sms_units, body=EXCLUDED.body, recipient=EXCLUDED.recipient, channel=EXCLUDED.channel, language=EXCLUDED.language, params=EXCLUDED.params, updated_at=now()
        WHERE message.status='cancelled' RETURNING id`,
-    [s.institute_id, s.id, invoiceId, key, kind, s.channel, to, body, s.language, JSON.stringify(params), units, state, why]);
+    [s.institute_id, s.id, invoiceId, key, kind, channel, to, body, s.language, JSON.stringify(params), units, state, why]);
   return r.length;
 }
 
@@ -80,7 +89,7 @@ export async function queueTimetable(q: Q, classId: number, kind: 'timetable' | 
   let n = 0;
   for (const k of kids) {
     await q("UPDATE message SET status='cancelled', updated_at=now() WHERE status='queued' AND (dedupe_key LIKE $1 OR dedupe_key LIKE $2)", [`timetable:${classId}:${k.id}:%`, `timechange:${classId}:${k.id}:%`]);
-    n += await queue(q, k.id, kind, `${kind}:${classId}:${k.id}:${stamp}`, { cls: c.name, sessions: c.sessions });
+    if (await queue(q, k.id, kind, `${kind}:${classId}:${k.id}:${stamp}`, { cls: c.name, sessions: c.sessions })) n++;
   }
   return n;
 }

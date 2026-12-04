@@ -1,6 +1,7 @@
 import { saveStudent } from './actions';
 import { Icon } from './icons';
 import { Field } from './ui';
+import { ChannelPicker } from './channel-picker';
 /** Compact one-screen layout for the Add student popup. */
 export function StudentFieldsCompact({ t }: { t: (k: string) => string }) {
   return <div className="cgrid">
@@ -8,8 +9,8 @@ export function StudentFieldsCompact({ t }: { t: (k: string) => string }) {
     <Field label={t('Parent name')}><input name="parent_name" /></Field>
     <Field label={t('Parent phone')}><input name="parent_phone" type="tel" placeholder="077 123 4567" /></Field>
     <Field label={t('Parent email')}><input name="parent_email" type="email" placeholder="parent@example.com" /></Field>
-    <Field label={t('Send by')}><select name="channel" defaultValue="whatsapp"><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option></select></Field>
     <Field label={t('Message language')}><select name="language" defaultValue="ta"><option value="ta">தமிழ்</option><option value="en">English</option></select></Field>
+    <div className="field span2"><span>{t('Send by')}</span><ChannelPicker hint={t('At least one is needed')} /><small className="hint">{t('Choose one or more')}</small></div>
     <label className="toggle-row span2"><input type="checkbox" name="consent" /><span><b>{t('Parent agreed to receive messages')}</b><small>{t('Required before any reminder is sent')}</small></span></label>
   </div>;
 }
@@ -27,7 +28,7 @@ export function StudentFields({ s, t }: { s?: any; t: (k: string) => string }) {
       </div></fieldset>
     <fieldset className="card"><legend><span className="lico"><Icon name="bell" /></span><span><b>{t('Messages')}</b><small>{t('How and in which language to contact the parent')}</small></span></legend>
       <div className="fgrid">
-        <Field label={t('Send by')}><select name="channel" defaultValue={s?.channel ?? 'whatsapp'}><option value="whatsapp">WhatsApp</option><option value="sms">SMS</option><option value="email">Email</option></select></Field>
+        <div className="field"><span>{t('Send by')}</span><ChannelPicker initial={s?.channels} hint={t('At least one is needed')} /><small className="hint">{t('Choose one or more. Each message goes to every one you choose.')}</small></div>
         <Field label={t('Message language')}><select name="language" defaultValue={s?.language ?? 'ta'}><option value="ta">தமிழ்</option><option value="en">English</option></select></Field>
       </div>
       <label className="toggle-row"><input type="checkbox" name="consent" defaultChecked={s?.consent} /><span><b>{t('Parent agreed to receive messages')}</b><small>{t('Required before any reminder is sent')}</small></span></label>

@@ -5,7 +5,7 @@ import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { money, today } from '@/lib/util';
 import { Icon } from '../../../icons';
-import { Avatar, ChannelIcon } from '../../../student-ui';
+import { Avatar, ChannelIcons } from '../../../student-ui';
 import { Notice, type SP } from '../../../ui';
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const u = await requireUser(), { t } = await getT(), id = Number((await params).id) || 0;
@@ -38,7 +38,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <div className="card kpi"><span className={`ico ${owed ? 'bad' : 'good'}`}><Icon name="wallet" /></span><div><small>{t('Overdue')}</small><b>{money(owed)}</b></div></div>
       <div className="card kpi"><span className="ico"><Icon name="check" /></span><div><small>{t('Attendance')} ({d.att.length})</small><b>{pct === null ? '—' : `${pct}%`}</b></div></div>
       <div className="card kpi"><span className="ico"><Icon name="book" /></span><div><small>{t('Monthly fee (LKR)')}</small><b>{money(d.classes.reduce((a, c) => a + c.fee, 0))}</b></div></div>
-      <div className="card kpi"><span className={`ico ${s.consent ? 'good' : 'bad'}`}><Icon name="shield" /></span><div><small>{t('Messages')}</small><b className="kpi-sm"><ChannelIcon c={s.channel} />{s.consent ? t('Allowed') : t('No consent')}</b></div></div>
+      <div className="card kpi"><span className={`ico ${s.consent ? 'good' : 'bad'}`}><Icon name="shield" /></span><div><small>{t('Messages')}</small><b className="kpi-sm"><ChannelIcons cs={s.channels} />{s.consent ? t('Allowed') : t('No consent')}</b></div></div>
     </div>
     <div className="two-col">
         <section className="card"><div className="card-head"><h2>{t('Fee history')}</h2></div>

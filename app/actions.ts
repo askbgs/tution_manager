@@ -97,12 +97,20 @@ export async function setLang(f: FormData) {
   revalidatePath('/', 'layout');
 }
 
-function studentValues(f: FormData) {
-  const channel = ['whatsapp', 'sms', 'email'].includes(str(f, 'channel')) ? str(f, 'channel') : 'whatsapp';
+const CHANNELS = ['whatsapp', 'sms', 'email'];
+/** "whatsapp;email", "WhatsApp + SMS", ticked boxes... -> ['whatsapp','email'] in a fixed order. */
+function channelsOf(f: FormData) {
+  const raw = [...f.getAll('channels').map(String), str(f, 'channel')].join(' ').toLowerCase().split(/[\s;,|+/&]+/).map((x) => (x === 'mail' || x === 'e-mail' ? 'email' : x === 'wa' ? 'whatsapp' : x));
+  return CHANNELS.filter((c) => raw.includes(c));
+}
+function studentValues(f: FormData, form = true) {
+  const channels = channelsOf(f);
+  if (!channels.length) { if (form) throw new UserError('Choose at least one way to send messages: WhatsApp, SMS or Email'); channels.push('whatsapp'); }
   const mail = str(f, 'parent_email') ? email(str(f, 'parent_email')) : null, tel = phone(str(f, 'parent_phone'));
   const consent = f.get('consent') === 'on';
-  if (consent && !(channel === 'email' ? mail : tel)) throw new UserError('Add the parent phone or email needed for the chosen message method');
-  return [need(f, 'name', 'Name'), str(f, 'parent_name') || null, tel, mail, channel, str(f, 'language') === 'en' ? 'en' : 'ta', consent];
+  if (consent && channels.some((c) => c !== 'email') && !tel) throw new UserError(`Add the parent phone for ${channels.filter((c) => c !== 'email').map((c) => (c === 'sms' ? 'SMS' : 'WhatsApp')).join(' and ')}`);
+  if (consent && channels.includes('email') && !mail) throw new UserError('Add the parent email to send messages by email');
+  return [need(f, 'name', 'Name'), str(f, 'parent_name') || null, tel, mail, channels[0], str(f, 'language') === 'en' ? 'en' : 'ta', consent, channels];
 }
 export async function saveStudent(f: FormData) {
   const u = await requireUser(), id = Number(str(f, 'id'));
@@ -111,12 +119,14 @@ export async function saveStudent(f: FormData) {
     if (id) {
       const [was] = await q('SELECT active FROM student WHERE id=$1', [id]);
       if (was && !was.active && f.get('active') === 'on') await assertStudentRoom(q, u.institute_id);
-      const r = await q('UPDATE student SET name=$2,parent_name=$3,parent_phone=$4,parent_email=$5,channel=$6,language=$7,consent=$8,active=$9 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') === 'on']);
+      // Keep the main channel when it is still chosen, so messages already sent on it are not sent again.
+      const r = await q(`UPDATE student SET name=$2,parent_name=$3,parent_phone=$4,parent_email=$5,channel=CASE WHEN channel = ANY($9::text[]) THEN channel ELSE $6 END,language=$7,consent=$8,channels=$9,active=$10
+        WHERE id=$1 RETURNING id`, [id, ...v, f.get('active') === 'on']);
       if (!r.length) throw new UserError('Student not found');
       return { to: `/students/${id}`, msg: 'Saved' };
     }
     await assertStudentRoom(q, u.institute_id);
-    const [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v]);
+    const [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent,channels) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [u.institute_id, ...v]);
     return { to: `/students/${s.id}`, msg: 'Student added' };
   }));
 }
@@ -126,7 +136,7 @@ export async function createStudent(f: FormData): Promise<{ error: string }> {
   let id: number;
   try {
     await assertActive();
-    id = await tenant(u.institute_id, async (q) => (await assertStudentRoom(q, u.institute_id), await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...studentValues(f)]))[0].id);
+    id = await tenant(u.institute_id, async (q) => (await assertStudentRoom(q, u.institute_id), await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent,channels) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [u.institute_id, ...studentValues(f)]))[0].id);
   } catch (e) { return { error: errorText(e) }; }
   revalidatePath('/', 'layout');
   redirect(`/students/${id}?ok=${encodeURIComponent('Student added')}`);
@@ -145,15 +155,16 @@ export async function importStudents(f: FormData) {
       for (const [i, r] of rows.entries()) {
         const get = (c: string) => (r[cols.indexOf(c)] ?? '').trim();
         const form = new FormData();
-        for (const c of ['name', 'parent_name', 'parent_phone', 'parent_email', 'channel', 'language']) form.set(c, get(c));
+        for (const c of ['name', 'parent_name', 'parent_phone', 'parent_email', 'language']) form.set(c, get(c));
+        form.set('channel', get('channel') || get('channels'));
         if (/^(yes|y|true|1)$/i.test(get('consent'))) form.set('consent', 'on');
         let v: unknown[];
-        try { v = studentValues(form); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message}. Nothing was imported.`); }
+        try { v = studentValues(form, false); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message}. Nothing was imported.`); }
         let [s] = await q('SELECT id FROM student WHERE lower(name)=lower($1) AND parent_phone IS NOT DISTINCT FROM $2', [v[0], v[2]]);
         if (s) skipped++;
         else {
           try { await assertStudentRoom(q, u.institute_id); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message} Nothing was imported.`); }
-          [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v]); added++; }
+          [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent,channels) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [u.institute_id, ...v]); added++; }
         if (get('class')) {
           const [c] = await q('SELECT id FROM class WHERE lower(name)=lower($1)', [get('class')]);
           if (!c) throw new UserError(`Row ${i + 2}: class "${get('class')}" does not exist. Nothing was imported.`);
@@ -220,7 +231,7 @@ export async function saveAttendance(f: FormData) {
     for (const r of roll.filter((r) => shown.has(r.student_id))) {
       const here = present.has(r.student_id), key = `absent:${r.student_id}:${cls}:${day}`;
       await q('INSERT INTO attendance (institute_id,student_id,class_id,day,present) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (student_id,class_id,day) DO UPDATE SET present=EXCLUDED.present', [u.institute_id, r.student_id, cls, day, here]);
-      if (here) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE dedupe_key=$1 AND status='queued'", [key]);
+      if (here) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE (dedupe_key=$1 OR dedupe_key LIKE $1 || '@%') AND status='queued'", [key]);
       else { absent++; if (day === today()) await queue(q, r.student_id, 'absent', key, { cls: r.cls, date: day, time }); }
     }
     return `Attendance saved, ${absent} absent`;

@@ -6,4 +6,5 @@ export const grad = (name: string) => { const h = hue(name); return `linear-grad
 export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
   return <span className="savatar" style={{ width: size, height: size, fontSize: size * 0.38, background: grad(name) }}>{initials(name) || '?'}</span>;
 }
+export const ChannelIcons = ({ cs }: { cs: string[] }) => <span className="chans">{cs.map((c) => <ChannelIcon key={c} c={c} />)}</span>;
 export const ChannelIcon = ({ c }: { c: string }) => <span className={`chan ${c}`} title={c}><Icon name={c === 'email' ? 'mail' : c === 'sms' ? 'phone' : 'chat'} /></span>;

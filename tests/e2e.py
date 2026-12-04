@@ -80,7 +80,7 @@ with sync_playwright() as p:
     check('valid amount' in submit(a, a.get_by_role('button', name='Add class')) and a.url.split('?')[0].endswith('/classes/new'), 'class error stays on form')
 
     # Students: import page
-    csv = 'name,parent_name,parent_phone,parent_email,channel,language,consent,class\nKavin,Raj,0771234567,,whatsapp,ta,yes,A/L Physics\nNimal,Perera,0712345678,,sms,en,yes,A/L Physics\nNo Consent,X,0751234567,,sms,en,no,A/L Physics\n'
+    csv = 'name,parent_name,parent_phone,parent_email,channel,language,consent,class\nKavin,Raj,0771234567,,whatsapp,ta,yes,A/L Physics\nNimal,Perera,0712345678,,sms,en,yes,A/L Physics\nNo Consent,X,0751234567,nc@example.com,sms;email,en,no,A/L Physics\n'
     def imp(text):
         a.goto(B + '/students/import'); a.set_input_files('[name=file]', files=[{'name': 's.csv', 'mimeType': 'text/csv', 'buffer': text.encode()}])
         return submit(a, a.get_by_role('button', name='Import CSV'))
@@ -99,8 +99,18 @@ with sync_playwright() as p:
     check('Invalid' in submit(a, dlg.get_by_role('button', name='Add student')) and dlg.is_visible(), 'popup shows error without closing')
     check(dlg.locator('[name=name]').input_value() == 'Priya Test', 'popup keeps typed values after an error'); shot(a, 'student-modal-error', False)
     dlg.locator('[name=parent_phone]').fill('076 555 1234')
+    wa = dlg.locator('.chanopt.whatsapp'); check('on' in wa.get_attribute('class'), 'WhatsApp is chosen by default')
+    wa.click(); check('on' in wa.get_attribute('class') and dlg.locator('.chanopt.on').count() == 1, 'the last way to send cannot be unticked')
+    dlg.locator('.chanopt.sms').click(); check(dlg.locator('.chanopt.on').count() == 2, 'more than one way to send can be chosen')
     check(submit(a, dlg.get_by_role('button', name='Add student')) == 'Student added' and 'Priya Test' in a.inner_text('h1'), 'popup saves and opens the profile')
+    check(a.locator('.hero ~ .kpis .chans .chan, .kpis .chans .chan').count() == 2, 'profile shows both ways to send')
     a.get_by_role('link', name='Edit').click(); a.wait_for_url('**/edit'); shot(a, 'student-edit')
+    check(a.locator('.chanopt.on').count() == 2, 'edit page keeps the chosen ways to send')
+    a.locator('.chanopt.email').click(); a.locator('.sform [name=consent]').check()
+    check('Add the parent email' in submit(a, a.get_by_role('button', name='Save changes')), 'email needs a parent email address')
+    a.evaluate("document.querySelectorAll('[name=channels]').forEach(e => e.remove())")
+    check('Choose at least one way' in submit(a, a.get_by_role('button', name='Save changes')), 'server refuses a student with no way to send')
+    a.locator('.sform [name=consent]').uncheck()
     a.fill('[name=parent_phone]', '12'); check('Invalid' in submit(a, a.get_by_role('button', name='Save changes')) and a.url.split('?')[0].endswith('/edit'), 'edit error stays on edit page')
     a.fill('[name=parent_phone]', '0765551234'); a.locator('.sform [name=active]').uncheck()
     r = submit(a, a.get_by_role('button', name='Save changes')); check(r == 'Saved' and 'Inactive' in a.inner_text('.hero'), 'edit student page')
@@ -170,6 +180,13 @@ with sync_playwright() as p:
     a.goto(cls_url); a.select_option('select[name=student_id]', label='Kavin')
     check('class times will be sent to the parent' in submit(a, a.get_by_role('button', name='Enrol')), 'enrolling sends the class times to the parent')
     ms = tt(); check(len(ms) == 1 and 'Kavin' in ms[0]['body'], 'only the new student is messaged')
+    a.goto(B + '/students'); a.get_by_role('link', name='Kavin').click(); a.wait_for_selector('.hero'); kid = a.url.split('?')[0]
+    a.goto(kid + '/edit'); a.fill('[name=parent_email]', 'kavin.parent@example.com'); a.locator('.chanopt.email').click()
+    check(submit(a, a.get_by_role('button', name='Save changes')) == 'Saved', 'parent set to WhatsApp and email')
+    a.goto(cls_url); submit(a, a.get_by_role('button', name='Send class times to parents'))
+    ms = [m for m in tt() if 'Kavin' in m['body']]
+    check(sorted(m['channel'] for m in ms) == ['email', 'whatsapp'] and {m['recipient'] for m in ms} == {'+94771234567', 'kavin.parent@example.com'}, f"a parent with two ways gets the message on both: {[(m['channel'], m['recipient']) for m in ms]}")
+    a.goto(B + '/students?q=No Consent'); check(a.locator('.prow .chans .chan').count() == 2, 'CSV import accepts "sms;email"')
 
     # Pages for review
     a.goto(B + '/students'); shot(a, 'students')
@@ -200,7 +217,7 @@ with sync_playwright() as p:
     check(True, 'sign out from menu, old password refused, new password works')
     # Plans: trial limits, plan ending, activation
     a.goto(B + '/billing'); txt = a.inner_text('main')
-    check('Trial' in txt and '3 / 30' in txt and '3 / 50' in txt, 'billing shows trial usage (students, SMS units)'); shot(a, 'billing')
+    check('Trial' in txt and '3 / 30' in txt and '4 / 50' in txt, 'billing shows trial usage (students, SMS units)'); shot(a, 'billing')
     check('sent for the Institute plan' in submit(a, a.get_by_role('button', name='Choose Institute')) and 'Requested' in a.inner_text('.planhero'), 'owner can request a plan')
     check('institute' in plan('list'), 'admin list shows the request')
     bp.goto(B + '/settings'); bp.fill('#add-staff-name' if bp.locator('#add-staff-name').count() else 'form:has-text("Add staff") [name=name]', 'Helper')
