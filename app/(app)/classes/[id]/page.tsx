@@ -5,7 +5,7 @@ import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { money, today } from '@/lib/util';
 import { DAYS, SESSIONS_SQL, span } from '@/lib/schedule';
-import { enrol } from '../../../actions';
+import { enrol, sendTimetable } from '../../../actions';
 import { Icon } from '../../../icons';
 import { Avatar, grad } from '../../../student-ui';
 import { Empty, Field, Kpi, Notice, type SP } from '../../../ui';
@@ -32,6 +32,8 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <div className="hero-actions">
         <Link className="btn" href={`/attendance?class=${id}`}><Icon name="check" />{t('Mark attendance')}</Link>
         <Link className="btn secondary" href={`/classes/${id}/edit`}><Icon name="edit" />{t('Edit')}</Link>
+        {c.sessions.length > 0 && d.inside.length > 0 && <form action={sendTimetable}><input type="hidden" name="class_id" value={id} />
+          <button className="secondary"><Icon name="send" />{t('Send class times to parents')}</button></form>}
       </div>
     </section>
     <div className="kpis">
@@ -55,6 +57,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <form action={enrol} className="stackform"><input type="hidden" name="class_id" value={id} />
           <Field label={t('Student')}><select name="student_id" required defaultValue=""><option value="" disabled>{t('Choose a student')}</option>{d.outside.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label={t('Special fee (LKR)')} hint={t('Leave blank for the class fee. 0 means free.')}><input name="fee" inputMode="decimal" /></Field>
+          {c.sessions.length > 0 && <label className="check"><input type="checkbox" name="send_times" defaultChecked />{t('Send the class times to the parent')}</label>}
           <button><Icon name="plus" />{t('Enrol')}</button></form>}
       </section>
     </div></>;

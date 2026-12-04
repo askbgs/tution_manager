@@ -54,9 +54,11 @@ Setup (also on the sticky note in the workflow):
 | tcm_before | Reminder: {{1}}'s {{2}} class fee of {{3}} is due on {{4}}. Thank you, {{5}}. |
 | tcm_overdue | {{1}}'s {{2}} class fee of {{3}} was due on {{4}}. Please pay soon. Thank you, {{5}}. |
 | tcm_overdue7 | Second reminder: {{1}}'s {{2}} class fee of {{3}} is still unpaid, due {{4}}. Thank you, {{5}}. |
-| tcm_absent | {{1}} was absent from the {{2}} class on {{3}}. Please contact {{4}}. |
+| tcm_absent | {{1}} was absent from the {{2}} class ({{3}}) on {{4}}. Thank you, {{5}}. |
+| tcm_timetable | Class times for {{1}}: {{2}}, {{3}}. Thank you, {{4}}. |
+| tcm_timechange | Class time change: {{1}}'s {{2}} class is now {{3}}. Thank you, {{4}}. |
 
-Template names are `tcm_<kind>`; each needs an `en` and a `ta` version (8 in total). For the `ta` versions, adapt the Tamil wording in `lib/reminders.ts`, keeping the same variable numbers.
+Template names are `tcm_<kind>`; each needs an `en` and a `ta` version (12 in total). For the `ta` versions, adapt the Tamil wording in `lib/reminders.ts`, keeping the same variable numbers.
 
 ### Automation API (header `Authorization: Bearer <AUTOMATION_KEY>`)
 
@@ -93,6 +95,14 @@ Optional: set `BILLING_NOTE` to your own payment instructions (bank details, Wha
 
 ## Class times
 Each class can have several weekly times. In **Add class / Edit class**, pick one or more days (or the Mon–Fri / Sat & Sun shortcuts), then a start and end time; add another row for a different time, e.g. Sat & Sun 8.00–10.30 AM plus Wed 4.00–6.00 PM. Overlapping times on the same day are refused. Times are stored in `class_session` (Mon=1 … Sun=7); `class.schedule` keeps a text summary. On **Attendance**, classes that meet on the chosen day are listed first with their time.
+
+Parents get the class times by their chosen channel (WhatsApp, SMS or email, in Tamil or English):
+- **Send class times to parents** on a class page sends the timetable to every enrolled student's parent (with consent).
+- **Edit class** with *Tell parents if the times change* ticked (default) sends the new times when the times actually change.
+- **Enrol** with *Send the class times to the parent* ticked sends them to the new student's parent.
+- Absence alerts include that day's class time, e.g. "... was absent from the A/L Physics class (4.00 PM – 6.00 PM) on 2026-12-04".
+
+An unsent timetable for the same student and class is replaced by the newer one. In SMS, dashes and dots are sent as plain `-` and `;` so English messages stay at 160 characters a unit.
 
 ## Plan upgrade payments (request code, slip upload, n8n)
 

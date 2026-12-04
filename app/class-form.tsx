@@ -15,6 +15,7 @@ export function ClassForm({ c, t, lang = 'en', cancel }: { c?: any; t: (k: strin
       {c?.schedule && !c.sessions?.length && <p className="note small">{t('Current schedule')}: {c.schedule}</p>}
       <ScheduleEditor initial={toSlots(c?.sessions ?? [])} l={{ days: DAYS[lang], start: t('Start time'), end: t('End time'), add: t('Add another time'), remove: t('Remove'),
         none: t('No class times yet. You can add them later.'), pickDay: t('Choose at least one day'), endAfter: t('End time must be after the start time'), weekdays: t('Mon–Fri'), weekend: t('Sat & Sun') }} />
+      {c && <label className="toggle-row"><input type="checkbox" name="notify" defaultChecked /><span><b>{t('Tell parents if the times change')}</b><small>{t('The new times go to the parents of every student in this class by WhatsApp, SMS or email.')}</small></span></label>}
     </fieldset>
     <fieldset className="card"><legend><span className="lico"><Icon name="wallet" /></span><span><b>{t('Fee')}</b><small>{t('Charged to each student every month')}</small></span></legend>
       <div className="fgrid"><Field label={t('Monthly fee (LKR)')} hint={t('Individual students can get a special fee')}><input name="fee" required inputMode="decimal" placeholder="2500" defaultValue={c ? (c.fee_cents / 100).toString() : ''} /></Field></div>

@@ -1,5 +1,5 @@
 'use server';
-import { parseSlots, summary } from '@/lib/schedule';
+import { parseSlots, span, summary } from '@/lib/schedule';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
@@ -10,7 +10,7 @@ import { getSettings } from '@/lib/settings';
 import { amountFor, newCode } from '@/lib/payments';
 import { addDays, assertStaffRoom, assertStudentRoom, PAID, PLANS, smsUsed, SMS_OVER, smsUnits } from '@/lib/plans';
 import { cents, DISTRICTS, isDate, parseCsv, phone, today, UserError } from '@/lib/util';
-import { queue, queueFeeReminders } from '@/lib/reminders';
+import { queue, queueFeeReminders, queueTimetable } from '@/lib/reminders';
 
 const attempts = new Map<string, { n: number; until: number }>(), signups = new Map<string, number[]>();
 /** The address added by the hosting proxy is the last one in X-Forwarded-For; earlier entries can be faked by the client. */
@@ -169,14 +169,19 @@ export async function saveClass(f: FormData) {
   await done(id ? `/classes/${id}/edit` : '/classes/new', () => tenant(u.institute_id, async (q) => {
     const sessions = parseSlots(str(f, 'sessions'));
     const v = [need(f, 'name', 'Name'), str(f, 'subject') || null, summary(sessions) || null, cents(str(f, 'fee'))];
-    let cid = id;
+    let cid = id, before = '';
     if (id) {
+      before = (await q("SELECT string_agg(weekday||' '||starts||'-'||ends, ',' ORDER BY weekday, starts) AS v FROM class_session WHERE class_id=$1", [id]))[0]?.v ?? '';
       const r = await q('UPDATE class SET name=$2,subject=$3,schedule=$4,fee_cents=$5,active=$6 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') === 'on']);
       if (!r.length) throw new UserError('Class not found');
       await q('DELETE FROM class_session WHERE class_id=$1', [id]);
     } else cid = (await q('INSERT INTO class (institute_id,name,subject,schedule,fee_cents) VALUES ($1,$2,$3,$4,$5) RETURNING id', [u.institute_id, ...v]))[0].id;
     for (const s of sessions)
       await q('INSERT INTO class_session (institute_id,class_id,weekday,starts,ends) VALUES ($1,$2,$3,$4,$5)', [u.institute_id, cid, s.weekday, s.starts, s.ends]);
+    if (id && sessions.length && f.get('notify') === 'on') {
+      const after = (await q("SELECT string_agg(weekday||' '||starts||'-'||ends, ',' ORDER BY weekday, starts) AS v FROM class_session WHERE class_id=$1", [id]))[0]?.v ?? '';
+      if (after !== before) { const n = await queueTimetable(q, id, 'timechange'); if (n) return { to: `/classes/${cid}`, msg: `Saved. The new times will be sent to ${n} parent${n === 1 ? '' : 's'}.` }; }
+    }
     return { to: `/classes/${cid}`, msg: 'Saved' };
   }));
 }
@@ -186,8 +191,22 @@ export async function enrol(f: FormData) {
     const sid = Number(str(f, 'student_id'));
     if (!sid) throw new UserError('Choose a student');
     if (str(f, 'remove')) await q('UPDATE enrolment SET active=false WHERE class_id=$1 AND student_id=$2', [cls, sid]);
-    else await q('INSERT INTO enrolment (institute_id,student_id,class_id,fee_cents) VALUES ($1,$2,$3,$4) ON CONFLICT (student_id,class_id) DO UPDATE SET active=true, fee_cents=EXCLUDED.fee_cents',
-      [u.institute_id, sid, cls, str(f, 'fee') ? cents(str(f, 'fee')) : null]);
+    else {
+      await q('INSERT INTO enrolment (institute_id,student_id,class_id,fee_cents) VALUES ($1,$2,$3,$4) ON CONFLICT (student_id,class_id) DO UPDATE SET active=true, fee_cents=EXCLUDED.fee_cents',
+        [u.institute_id, sid, cls, str(f, 'fee') ? cents(str(f, 'fee')) : null]);
+      if (f.get('send_times') === 'on' && await queueTimetable(q, cls, 'timetable', sid)) return 'Enrolled. The class times will be sent to the parent.';
+    }
+  }));
+}
+export async function sendTimetable(f: FormData) {
+  const u = await requireUser(), cls = Number(str(f, 'class_id'));
+  await done(`/classes/${cls}`, () => tenant(u.institute_id, async (q) => {
+    const [c] = await q('SELECT (SELECT count(*)::int FROM class_session x WHERE x.class_id=c.id) AS n FROM class c WHERE c.id=$1', [cls]);
+    if (!c) throw new UserError('Class not found');
+    if (!c.n) throw new UserError('Add class times first (Edit class)');
+    const n = await queueTimetable(q, cls, 'timetable');
+    if (!n) throw new UserError('No parent could be messaged. Check that parents agreed to messages and have a phone number or email.');
+    return `Class times will be sent to ${n} parent${n === 1 ? '' : 's'} by WhatsApp, SMS or email`;
   }));
 }
 export async function saveAttendance(f: FormData) {
@@ -196,12 +215,13 @@ export async function saveAttendance(f: FormData) {
     if (!isDate(day) || day > today()) throw new UserError('Choose today or an earlier date');
     const roll = await q('SELECT e.student_id, c.name AS cls FROM enrolment e JOIN class c ON c.id=e.class_id JOIN student s ON s.id=e.student_id WHERE e.class_id=$1 AND e.active AND s.active', [cls]);
     const shown = new Set(f.getAll('shown').map(Number)), present = new Set(f.getAll('present').map(Number));
+    const time = (await q(`SELECT to_char(starts,'HH24:MI') AS starts, to_char(ends,'HH24:MI') AS ends FROM class_session WHERE class_id=$1 AND weekday=extract(isodow FROM $2::date) ORDER BY starts`, [cls, day])).map(span).join(', ');
     let absent = 0;
     for (const r of roll.filter((r) => shown.has(r.student_id))) {
       const here = present.has(r.student_id), key = `absent:${r.student_id}:${cls}:${day}`;
       await q('INSERT INTO attendance (institute_id,student_id,class_id,day,present) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (student_id,class_id,day) DO UPDATE SET present=EXCLUDED.present', [u.institute_id, r.student_id, cls, day, here]);
       if (here) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE dedupe_key=$1 AND status='queued'", [key]);
-      else { absent++; if (day === today()) await queue(q, r.student_id, 'absent', key, r.cls, day, null); }
+      else { absent++; if (day === today()) await queue(q, r.student_id, 'absent', key, { cls: r.cls, date: day, time }); }
     }
     return `Attendance saved, ${absent} absent`;
   }));

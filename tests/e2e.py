@@ -118,6 +118,9 @@ with sync_playwright() as p:
     check('1,500.50' in row('Nimal').inner_text(), 'balance correct to the cent')
     a.goto(B + '/fees?status=paid'); check(a.locator('.frow').count() == 0, 'paid filter'); a.goto(B + '/fees?status=unpaid'); check(a.locator('.frow').count() == 3, 'unpaid filter')
 
+    # Today's class time goes into the absence alert (no message to parents for this edit)
+    a.goto(cls_url + '/edit'); a.get_by_role('button', name='Add another time').click(); slot(1, [TODAY], '14:00', '15:00'); a.locator('[name=notify]').uncheck()
+    check(submit(a, a.get_by_role('button', name='Save changes')) == 'Saved', 'class time for today added without telling parents')
     # Attendance
     a.goto(B + '/attendance'); shot(a, 'attendance-pick', False)
     a.locator('.classpick a', has_text='A/L Physics').click(); a.wait_for_selector('.rlist')
@@ -135,7 +138,8 @@ with sync_playwright() as p:
     check(first == 2 and second == 0, f'fee reminders queued once ({first}, then {second})')
     a.goto(B + '/fees'); submit(a, row('Kavin').get_by_role('button', name='Pay'))
     msgs = api('pending')[1]['messages']
-    check(any(m['kind'] == 'absent' and m['recipient'] == '+94771234567' and len(m['params']) == 4 for m in msgs), 'absence alert with normalised phone')
+    check(any(m['kind'] == 'absent' and m['recipient'] == '+94771234567' and len(m['params']) == 5 for m in msgs), 'absence alert with normalised phone')
+    ab = [m for m in msgs if m['kind'] == 'absent'][0]; check(ab['params'][2] == '2.00 PM – 3.00 PM' and '(2.00 PM – 3.00 PM)' in ab['body'], f"absence alert includes the class time: {ab['body']}")
     fee = [m for m in msgs if m['kind'] != 'absent']
     check(len(fee) == 1 and 'Nimal' in fee[0]['body'] and '1,500.50' in fee[0]['body'] and len(fee[0]['params']) == 5, 'paid fee not chased; unpaid balance in reminder')
     check(not any('No Consent' in m['body'] for m in msgs), 'no message without consent')
@@ -145,6 +149,27 @@ with sync_playwright() as p:
     a.goto(B + '/reminders'); check('n8n is connected' in a.inner_text('.conn'), 'connection status shown after n8n checks in'); check('Sent' in a.inner_text('.mlist') and 'Failed' in a.inner_text('.mlist'), 'message log'); shot(a, 'reminders')
     a.goto(B + '/reminders?status=failed'); check(a.locator('.mrow').count() == 1, 'reminder filter')
     check('Queued again' in submit(a, a.get_by_role('button', name='Retry')), 'retry failed message')
+    api('pending')  # clear the queue
+
+    # Class times to parents
+    tt = lambda: [m for m in api('pending')[1]['messages'] if m['kind'] in ('timetable', 'timechange')]
+    a.goto(cls_url); r = submit(a, a.get_by_role('button', name='Send class times to parents'))
+    check('will be sent to 2 parents' in r, f'send class times to parents: {r}')
+    a.goto(cls_url); submit(a, a.get_by_role('button', name='Send class times to parents'))
+    ms = tt(); check(len(ms) == 2, f'sending again replaces the unsent copies ({len(ms)})')
+    kv = [m for m in ms if 'Kavin' in m['body']][0]; nm = [m for m in ms if 'Nimal' in m['body']][0]
+    check('வகுப்பு நேரங்கள்' in kv['body'] and 'சனி' in kv['body'] and '8.00 AM – 10.30 AM' in kv['body'], f"Tamil parent gets Tamil day names: {kv['body']}")
+    check(nm['body'].startswith('Class times for Nimal: A/L Physics,') and 'Sat, Sun 8.00 AM - 10.30 AM' in nm['body'] and '–' not in nm['body'] and nm['sms_units'] == 1 if 'sms_units' in nm else nm['body'].startswith('Class times for Nimal: A/L Physics,') and 'Sat, Sun 8.00 AM - 10.30 AM' in nm['body'] and '–' not in nm['body'] and len(nm['params']) == 4, f"English parent gets the timetable: {nm['body']}")
+    check(not any('No Consent' in m['body'] for m in ms), 'no timetable without consent')
+    a.goto(cls_url + '/edit'); row = [i for i in range(a.locator('.slot').count()) if '10:30' in a.locator('.slot').nth(i).locator('input[type=time]').nth(1).input_value()][0]
+    a.locator('.slot').nth(row).locator('input[type=time]').nth(0).fill('07:30')
+    r = submit(a, a.get_by_role('button', name='Save changes')); check('new times will be sent to 2 parents' in r, f'changed times are sent to parents: {r}')
+    ms = tt(); check(len(ms) == 2 and all(m['kind'] == 'timechange' for m in ms) and any('is now' in m['body'] and '7.30 AM - 10.30 AM' in m['body'] for m in ms) and any('இனி' in m['body'] and '7.30 AM – 10.30 AM' in m['body'] for m in ms), 'time change message')
+    a.goto(cls_url + '/edit'); check(submit(a, a.get_by_role('button', name='Save changes')) == 'Saved' and tt() == [], 'saving without a change sends nothing')
+    a.goto(cls_url); a.get_by_role('button', name='Remove Kavin').click(); a.wait_for_load_state('networkidle')
+    a.goto(cls_url); a.select_option('select[name=student_id]', label='Kavin')
+    check('class times will be sent to the parent' in submit(a, a.get_by_role('button', name='Enrol')), 'enrolling sends the class times to the parent')
+    ms = tt(); check(len(ms) == 1 and 'Kavin' in ms[0]['body'], 'only the new student is messaged')
 
     # Pages for review
     a.goto(B + '/students'); shot(a, 'students')
@@ -175,7 +200,7 @@ with sync_playwright() as p:
     check(True, 'sign out from menu, old password refused, new password works')
     # Plans: trial limits, plan ending, activation
     a.goto(B + '/billing'); txt = a.inner_text('main')
-    check('Trial' in txt and '3 / 30' in txt and '1 / 50' in txt, 'billing shows trial usage (students, SMS units)'); shot(a, 'billing')
+    check('Trial' in txt and '3 / 30' in txt and '3 / 50' in txt, 'billing shows trial usage (students, SMS units)'); shot(a, 'billing')
     check('sent for the Institute plan' in submit(a, a.get_by_role('button', name='Choose Institute')) and 'Requested' in a.inner_text('.planhero'), 'owner can request a plan')
     check('institute' in plan('list'), 'admin list shows the request')
     bp.goto(B + '/settings'); bp.fill('#add-staff-name' if bp.locator('#add-staff-name').count() else 'form:has-text("Add staff") [name=name]', 'Helper')
