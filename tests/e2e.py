@@ -190,6 +190,15 @@ with sync_playwright() as p:
     a.goto(B + '/classes'); shot(a, 'm-classes'); a.goto(B + '/reminders'); shot(a, 'm-reminders'); a.goto(B + sid + '/edit'); shot(a, 'm-student-edit')
 
     # ---------- Platform admin ----------
+    def boot(**env): return subprocess.run(['node', 'scripts/migrate.mjs'], capture_output=True, text=True, cwd=ROOT, env={**os.environ, **env})
+    r = boot(ADMIN_EMAIL='Boot@Platform.lk', ADMIN_PASSWORD='boot-pass-123', ADMIN_NAME='Boot Admin')
+    check(r.returncode == 0 and 'Admin account created: boot@platform.lk' in r.stdout, 'start-up creates the admin from ADMIN_EMAIL / ADMIN_PASSWORD')
+    r = boot(ADMIN_EMAIL='boot@platform.lk', ADMIN_PASSWORD='boot-pass-123'); check('unchanged' in r.stdout, 'restart with the same password changes nothing')
+    r = boot(ADMIN_EMAIL='boot@platform.lk', ADMIN_PASSWORD='short'); check(r.returncode == 0 and 'at least 10 characters' in r.stderr and 'Database ready' in r.stdout, 'a too-short password is refused without stopping start-up')
+    r = boot(ADMIN_EMAIL='boot@platform.lk', ADMIN_PASSWORD='boot-pass-456'); check('Admin account updated' in r.stdout, 'a new ADMIN_PASSWORD resets the admin password')
+    bt = br.new_page(); bt.goto(B + '/admin/login'); bt.fill('[name=email]', 'boot@platform.lk'); bt.fill('[name=password]', 'boot-pass-123'); bt.click('main form button'); bt.wait_for_selector('.note.err')
+    bt.fill('[name=email]', 'boot@platform.lk'); bt.fill('[name=password]', 'boot-pass-456'); bt.click('main form button'); bt.wait_for_url(B + '/admin')
+    check('Boot Admin' in bt.inner_text('.abar'), 'old password refused, new one signs in'); bt.close()
     out = subprocess.run(['node', 'scripts/admin.mjs', 'create', 'admin@platform.lk', 'Platform Admin'], capture_output=True, text=True, cwd=ROOT, env={**os.environ, 'ADMIN_PASSWORD': 'admin-pass-123'}).stdout
     check('ready' in out, 'admin account created with the script')
     ad = br.new_context(viewport={'width': 1280, 'height': 860}).new_page()

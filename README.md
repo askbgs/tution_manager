@@ -95,7 +95,14 @@ Optional: set `BILLING_NOTE` to your own payment instructions (bank details, Wha
 
 A separate admin area at `/admin` with its own login. Client logins cannot open it and admin logins cannot open a client's app.
 
-Create your admin account once (password at least 10 characters):
+Create your admin account with environment variables (easiest on Railway or any host):
+
+1. Add `ADMIN_EMAIL`, `ADMIN_PASSWORD` (at least 10 characters) and optionally `ADMIN_NAME`.
+2. Deploy or restart. The start-up log shows `Admin account created: <email>`.
+3. Sign in at `/admin/login`, then delete `ADMIN_PASSWORD` from the variables.
+
+Forgot the password? Set `ADMIN_PASSWORD` again and restart: the account gets the new password.
+From a terminal you can also run:
 
     ADMIN_PASSWORD='choose-a-strong-one' node scripts/admin.mjs create you@example.com "Your Name"
 
