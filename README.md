@@ -243,3 +243,14 @@ Needs Python Playwright and a running app on an empty database:
 
 Online payments and automatic renewal, editing plan prices from the admin area, parent portal, exam marks, Sinhala, direct .xlsx import (save as CSV UTF-8), subscription billing for your own customers, password reset, offline use.
 The login attempt limit is kept in memory, so it resets on restart and is per server instance.
+
+## Expenses and profit
+
+Included in the **Centre** plan and the **14-day free trial** only (`finance` in `lib/plan-data.json`). On the Teacher and Institute plans the menus are hidden, the pages send the owner to Plan & billing, and the plan cards show the feature as Centre-only. Expenses already recorded are kept if a plan changes and show again on Centre.
+
+- **Expenses** (Money → Expenses): record hall rent, bills, salaries, printing and so on, with category, paid to, method (cash, bank, online, cheque), bill number, a note and an optional bill photo or PDF (up to 2 MB). Common categories are ready; managers can add their own.
+- **Monthly expenses**: tick "Repeats every month" and the expense is suggested each month. A banner lists any not yet added, and **Add them** records them with one tap.
+- **Voiding**: a wrong expense is voided with a reason. It stays on the list, struck through, and is left out of every total. CSV export gives the month for Excel.
+- **Profit & loss** (Money → Profit & loss): fees collected minus expenses for the month, the margin, the profit for the year so far, a 12-month chart, income by class and expenses by category. The owner's dashboard shows this month's profit.
+- **Close the day** (from Fees or Expenses): cash fees a person received today minus cash they paid out, compared with the cash they count. It shows over or short and keeps a history. Owners and managers see everyone's.
+- **Permissions**: "Record expenses and close the day" (Cashier and Office admin roles have it), "Void expenses; expense categories and monthly expenses", and "See profit and loss" (owner and Manager only).

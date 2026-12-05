@@ -39,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <div className="savebar"><button>Save settings</button></div>
     </form>
     <section className="card"><div className="card-head"><h2>Plans</h2><small className="muted">Change limits in lib/plan-data.json</small></div>
-      <ul className="roster">{PAID.map((k) => <li key={k}><span className="who"><span><b>{PLANS[k].name} · {money(PLANS[k].priceCents)}/month</b><small>{PLANS[k].students} students · {PLANS[k].staff ?? 'unlimited'} logins · {PLANS[k].sms} SMS units</small></span></span><span /><span /></li>)}</ul></section>
+      <ul className="roster">{PAID.map((k) => <li key={k}><span className="who"><span><b>{PLANS[k].name} · {money(PLANS[k].priceCents)}/month</b><small>{PLANS[k].students} students · {PLANS[k].staff ?? 'unlimited'} logins · {PLANS[k].sms} SMS units{PLANS[k].finance ? ' · expenses & profit' : ''}</small></span></span><span /><span /></li>)}</ul></section>
     <section className="card"><div className="card-head"><h2>Admins</h2></div>
       <ul className="roster">{admins.map((a) => <li key={a.id} className={a.active ? '' : 'dim'}><span className="who"><span className="avatar sm">{a.name.slice(0, 1).toUpperCase()}</span><span><b>{a.name}{a.id === me.id ? ' (you)' : ''}</b><small>{a.email} · last login {when(a.last_login_at)}</small></span></span>
         <span className="rmeta">{!a.active && <span className="badge bad">disabled</span>}</span>

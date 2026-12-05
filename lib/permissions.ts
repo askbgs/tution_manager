@@ -10,17 +10,21 @@ export const PERMS = [
   { key: 'fees.manage', group: 'Money', label: 'Create monthly fees', needs: 'fees' },
   { key: 'fees.void', group: 'Money', label: 'Void receipts', needs: 'fees' },
   { key: 'reminders', group: 'Money', label: 'See and retry messages to parents' },
+  { key: 'expenses', group: 'Money', label: 'Record expenses and close the day' },
+  { key: 'expenses.manage', group: 'Money', label: 'Void expenses; expense categories and monthly expenses', needs: 'expenses' },
+  { key: 'profit', group: 'Overview', label: 'See profit and loss' },
   { key: 'reports', group: 'Overview', label: 'See reports and money totals' },
   { key: 'team', group: 'Admin', label: 'Manage staff and roles' },
 ] as const;
 export type Perm = (typeof PERMS)[number]['key'];
 export const ALL: Perm[] = PERMS.map((p) => p.key);
-/** Staff added before roles existed keep what staff could do then: everything except voiding receipts and managing the team. */
-export const LEGACY: Perm[] = ALL.filter((p) => p !== 'fees.void' && p !== 'team');
+/** Staff added before roles existed keep what staff could do then: everything except voiding receipts, managing the team, and
+ *  (added later) seeing profit or managing expenses. */
+export const LEGACY: Perm[] = ALL.filter((p) => !['fees.void', 'team', 'profit', 'expenses.manage'].includes(p));
 export const TEMPLATES: { name: string; perms: Perm[] }[] = [
   { name: 'Teacher', perms: ['students', 'classes', 'attendance'] },
-  { name: 'Cashier', perms: ['students', 'fees', 'fees.collect', 'reminders'] },
-  { name: 'Office admin', perms: ['students', 'students.edit', 'classes', 'classes.edit', 'attendance', 'fees', 'fees.collect', 'fees.manage', 'reminders'] },
+  { name: 'Cashier', perms: ['students', 'fees', 'fees.collect', 'reminders', 'expenses'] },
+  { name: 'Office admin', perms: ['students', 'students.edit', 'classes', 'classes.edit', 'attendance', 'fees', 'fees.collect', 'fees.manage', 'reminders', 'expenses'] },
   { name: 'Manager', perms: [...ALL] },
 ];
 /** Keeps only known keys and adds what an action needs to be seen (e.g. "Record payments" needs "See fees"). */

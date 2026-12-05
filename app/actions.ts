@@ -318,7 +318,7 @@ export async function pay(f: FormData) {
     if (amount <= 0 || amount > b.balance_cents) throw new UserError('Amount must be more than 0 and not more than the balance');
     const [{ receipt_seq }] = await q('UPDATE institute SET receipt_seq=receipt_seq+1 WHERE id=$1 RETURNING receipt_seq', [u.institute_id]);
     const method = ['cash', 'bank', 'other'].includes(str(f, 'method')) ? str(f, 'method') : 'cash';
-    await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on) VALUES ($1,$2,$3,$4,$5,$6)', [u.institute_id, id, receipt_seq, amount, method, today()]);
+    await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on,recorded_by) VALUES ($1,$2,$3,$4,$5,$6,$7)', [u.institute_id, id, receipt_seq, amount, method, today(), u.id]);
     if (amount === b.balance_cents) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE invoice_id=$1 AND status='queued'", [id]);
     return `Payment recorded, receipt ${receipt_seq}`;
   }));

@@ -1,3 +1,4 @@
+import { FINANCE_PERMS } from '@/lib/plans';
 import Link from 'next/link';
 import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
@@ -56,7 +57,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <div className="fgrid"><Field label={t('Role name')}><input name="name" required maxLength={40} defaultValue={editing.name} placeholder={t('e.g. Teacher, Cashier')} /></Field></div>
       <div className="permgroups">{groups.map((g) => <div key={g} className="permgroup"><b>{t(g)}</b>
         {PERMS.filter((p) => p.group === g && (owner || p.key !== 'team')).map((p) => <label key={p.key} className="check"><input type="checkbox" name="perms" value={p.key} defaultChecked={editing.permissions.includes(p.key)} />
-          <span>{t(p.label)}{'needs' in p ? <small className="muted"> · {t('includes')} “{label(p.needs)}”</small> : null}</span></label>)}</div>)}</div>
+          <span>{t(p.label)}{'needs' in p ? <small className="muted"> · {t('includes')} “{label(p.needs)}”</small> : null}{!u.finance && (FINANCE_PERMS as readonly string[]).includes(p.key) ? <small className="badge warn"> {t('Centre plan')}</small> : null}</span></label>)}</div>)}</div>
       <div className="savebar inline"><button>{t('Save role')}</button><Link href="/team" className="btn secondary">{t('Cancel')}</Link></div></div></fieldset></form>}
 
     <form action={addStaff} className="sform"><fieldset className="card"><legend><span className="lico"><Icon name="userplus" /></span><span><b>{t('Add staff')}</b><small>{t('They sign in with this email and password.')}</small></span></legend>

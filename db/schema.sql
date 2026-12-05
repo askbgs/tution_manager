@@ -220,3 +220,42 @@ DROP POLICY IF EXISTS tenant ON staff_role;
 CREATE POLICY tenant ON staff_role TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int);
 GRANT SELECT, INSERT, UPDATE, DELETE ON staff_role TO tcm_app;
 GRANT USAGE, SELECT ON SEQUENCE staff_role_id_seq TO tcm_app;
+
+-- Expenses and profit
+ALTER TABLE payment ADD COLUMN IF NOT EXISTS recorded_by int;   -- who took the money (for the day-end cash close)
+CREATE TABLE IF NOT EXISTS expense_category (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 40), created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (institute_id, id));
+CREATE UNIQUE INDEX IF NOT EXISTS expense_category_name ON expense_category (institute_id, lower(name));
+CREATE TABLE IF NOT EXISTS recurring_expense (
+  id serial PRIMARY KEY, institute_id int NOT NULL, category_id int NOT NULL, amount_cents bigint NOT NULL CHECK (amount_cents > 0),
+  payee text, method text NOT NULL DEFAULT 'cash', note text, starts_month date NOT NULL, active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (institute_id, id), FOREIGN KEY (institute_id, category_id) REFERENCES expense_category (institute_id, id));
+CREATE TABLE IF NOT EXISTS expense (
+  id serial PRIMARY KEY, institute_id int NOT NULL, category_id int NOT NULL, spent_on date NOT NULL,
+  amount_cents bigint NOT NULL CHECK (amount_cents > 0 AND amount_cents < 100000000000),
+  payee text, method text NOT NULL CHECK (method IN ('cash','bank','online','cheque','other')), reference text, note text,
+  recurring_id int, recorded_by int, created_at timestamptz NOT NULL DEFAULT now(),
+  voided boolean NOT NULL DEFAULT false, void_reason text, voided_by int, voided_at timestamptz, has_file boolean NOT NULL DEFAULT false,
+  UNIQUE (institute_id, id),
+  FOREIGN KEY (institute_id, category_id) REFERENCES expense_category (institute_id, id),
+  FOREIGN KEY (institute_id, recurring_id) REFERENCES recurring_expense (institute_id, id));
+CREATE INDEX IF NOT EXISTS expense_month ON expense (institute_id, spent_on);
+-- a monthly expense is added at most once a month
+CREATE UNIQUE INDEX IF NOT EXISTS expense_recurring_month ON expense (recurring_id, date_trunc('month', spent_on::timestamp)) WHERE recurring_id IS NOT NULL AND NOT voided;
+CREATE TABLE IF NOT EXISTS expense_file (
+  expense_id int PRIMARY KEY, institute_id int NOT NULL, data bytea NOT NULL, type text NOT NULL CHECK (type IN ('image/png','image/jpeg','image/webp','application/pdf')),
+  FOREIGN KEY (institute_id, expense_id) REFERENCES expense (institute_id, id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS cash_close (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE, day date NOT NULL, user_id int NOT NULL,
+  received_cents bigint NOT NULL, spent_cents bigint NOT NULL, counted_cents bigint NOT NULL CHECK (counted_cents >= 0), note text,
+  closed_at timestamptz NOT NULL DEFAULT now(), UNIQUE (institute_id, day, user_id));
+DO $$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['expense_category','recurring_expense','expense','expense_file','cash_close'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant ON %I', t);
+    EXECUTE format($p$CREATE POLICY tenant ON %I TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int)$p$, t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO tcm_app', t);
+  END LOOP;
+END $$;
+GRANT USAGE, SELECT ON SEQUENCE expense_category_id_seq, recurring_expense_id_seq, expense_id_seq, cash_close_id_seq TO tcm_app;

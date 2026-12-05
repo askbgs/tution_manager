@@ -20,7 +20,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const groups = ([
     { title: t('Overview'), links: [[l('/', 'Dashboard', 'home'), null], [l('/reports', 'Reports', 'chart'), 'reports']] },
     { title: t('Classroom'), links: [[l('/students', 'Students', 'users'), 'students'], [l('/classes', 'Classes', 'book'), 'classes'], [l('/attendance', 'Attendance', 'check'), 'attendance']] },
-    { title: t('Money'), links: [[l('/fees', 'Fees', 'wallet'), 'fees'], [l('/reminders', 'Reminders', 'bell', failed), 'reminders']] },
+    { title: t('Money'), links: [[l('/fees', 'Fees', 'wallet'), 'fees'], [l('/expenses', 'Expenses', 'receipt'), 'expenses'], [l('/profit', 'Profit & loss', 'trend'), 'profit'], [l('/reminders', 'Reminders', 'bell', failed), 'reminders']] },
     { title: t('Admin'), links: [[l('/settings', 'Settings', 'gear'), 'owner'], [l('/team', 'Team & roles', 'users'), 'team'], [l('/billing', 'Plan & billing', 'card'), 'owner']] },
   ] as { title: string; links: [L, Perm | 'owner' | null][] }[]).map((g) => ({ title: g.title, links: g.links.filter(([, p]) => may(p)).map(([x]) => x) })).filter((g) => g.links.length);
   const all = groups.flatMap((g) => g.links), initials = u.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join('').toUpperCase();

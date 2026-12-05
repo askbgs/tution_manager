@@ -1,9 +1,9 @@
 {
   "trialDays": 14,
   "plans": {
-    "trial":     { "name": "Trial",     "priceCents": 0,      "students": 30,  "staff": 1,    "sms": 50 },
-    "teacher":   { "name": "Teacher",   "priceCents": 250000, "students": 100, "staff": 1,    "sms": 300 },
-    "institute": { "name": "Institute", "priceCents": 450000, "students": 300, "staff": 3,    "sms": 1000 },
-    "centre":    { "name": "Centre",    "priceCents": 750000, "students": 800, "staff": null, "sms": 2500 }
+    "trial":     { "name": "Trial",     "priceCents": 0,      "students": 30,  "staff": 1,    "sms": 50,   "finance": true },
+    "teacher":   { "name": "Teacher",   "priceCents": 250000, "students": 100, "staff": 1,    "sms": 300,  "finance": false },
+    "institute": { "name": "Institute", "priceCents": 450000, "students": 300, "staff": 3,    "sms": 1000, "finance": false },
+    "centre":    { "name": "Centre",    "priceCents": 750000, "students": 800, "staff": null, "sms": 2500, "finance": true }
   }
 }

@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     req: (await q("SELECT * FROM plan_request WHERE status IN ('requested','sent','slip_received','rejected') ORDER BY id DESC LIMIT 1"))[0] }));
   const meters: [string, string, number, number | null][] = [['users', t('Active students'), use.students, s.plan.students], ['user', t('Staff logins'), use.staff, s.plan.staff], ['send', t('SMS units this month'), use.sms, s.plan.sms]];
   const state = !s.active ? `${t('Ended on')} ${s.end}` : s.trial ? `${s.daysLeft} ${t('days left')} · ${t('ends')} ${s.end}` : `${t('Active until')} ${s.end}`;
-  const features = (k: (typeof PAID)[number]) => { const p = PLANS[k]; return [`${t('Up to')} ${p.students} ${t('active students')}`, p.staff === null ? t('Unlimited staff logins') : p.staff === 1 ? t('Owner login only') : `${p.staff} ${t('staff logins')}`, `${p.sms.toLocaleString('en')} ${t('SMS units a month')}`, t('WhatsApp and email reminders'), t('Attendance, fees, receipts, reports')]; };
+  const features = (k: (typeof PAID)[number]) => { const p = PLANS[k]; return [`${t('Up to')} ${p.students} ${t('active students')}`, p.staff === null ? t('Unlimited staff logins') : p.staff === 1 ? t('Owner login only') : `${p.staff} ${t('staff logins')}`, `${p.sms.toLocaleString('en')} ${t('SMS units a month')}`, t('WhatsApp and email reminders'), t('Attendance, fees, receipts, reports')].map((x) => [x, true] as [string, boolean]).concat([[t('Expenses, profit & loss, day-end cash'), p.finance]]); };
   if (u.role !== 'owner') return s.active ? redirect('/?err=' + encodeURIComponent('Only the owner can open that.')) : <div className="card lock"><span className="empty-ico"><Icon name="clock" /></span>
     <h1>{s.suspended ? t('Your account is paused') : s.trial ? t('Your free trial has ended') : t('Your plan has ended')}</h1>
     <p className="muted">{t('Your students, fees and records are safe.')}</p><p><b>{s.suspended ? t('Please contact support.') : t('Please ask the institute owner to renew the plan.')}</b></p></div>;
@@ -27,6 +27,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     <section className={`card planhero ${s.active ? '' : 'ended'}`}>
       <div><small className="muted">{t('Current plan')}</small><h2>{s.plan.name} {s.trial && <span className="badge info">{t('Free trial')}</span>}</h2>
         <p className={s.active ? 'muted' : 'danger-text'}><Icon name="clock" /> {state}</p>
+        {s.trial && s.active && <p className="small muted">{t('Your free trial includes every feature, including expenses and profit & loss.')}</p>}
         {s.requested && <p className="badge warn">{t('Requested')}: {PLANS[s.requested].name} · {t('we will contact you')}</p>}</div>
       <div className="meters">{meters.map(([icon, label, used, max]) => { const pct = max === null ? 0 : Math.min(100, Math.round((100 * used) / max));
         return <div key={label} className="meter"><div className="bl"><span><Icon name={icon} />{label}</span><b>{used} / {max === null ? '∞' : max}</b></div>
@@ -45,7 +46,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       return <div key={k} className={`card plan ${pop ? 'pop' : ''} ${cur ? 'cur' : ''}`}>
         {pop && <span className="plan-tag">{t('Most popular')}</span>}
         <h3>{p.name}</h3><div className="price">{priceText(p)}<small> / {t('month')}</small></div>
-        <ul>{features(k).map((x) => <li key={x}><Icon name="check" />{x}</li>)}</ul>
+        <ul>{features(k).map(([x, on]) => <li key={x} className={on ? '' : 'off'}><Icon name={on ? 'check' : 'x'} />{x}</li>)}</ul>
         {cur ? <span className="badge good big">{t('Current plan')}</span> : s.requested === k ? <span className="badge warn big">{t('Requested')}</span> :
           <form action={requestPlan} className="planform"><input type="hidden" name="plan" value={k} />
             <select name="months" aria-label={t('Period')} defaultValue="1"><option value="1">{t('Monthly')} · {priceText(p)}</option><option value="12">{t('Yearly')} · {money(p.priceCents * 10).replace('.00', '')} ({t('2 months free')})</option></select>

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireUser } from '@/lib/auth';
+import { can, requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { isDate, money, today } from '@/lib/util';
@@ -17,7 +17,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const total = d.coll.reduce((a, r) => a + r.total, 0), max = Math.max(1, ...d.coll.map((r) => r.total)), owed = d.arrears.reduce((a, r) => a + r.bal, 0);
   const avg = d.att.length ? Math.round(d.att.reduce((a, r) => a + r.pct * r.marked, 0) / d.att.reduce((a, r) => a + r.marked, 0)) : null;
   return <><PageHead title={t('Reports')} sub={new Date(first + 'T00:00:00').toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}>
-      <form className="monthnav"><input type="month" name="month" key={month} defaultValue={month} aria-label={t('Month')} /><button className="secondary sm">{t('Show')}</button></form></PageHead>
+      <form className="monthnav"><input type="month" name="month" key={month} defaultValue={month} aria-label={t('Month')} /><button className="secondary sm">{t('Show')}</button></form>
+      {can(u, 'profit') && <Link href={`/profit?month=${month}`} className="btn secondary"><Icon name="trend" />{t('Profit & loss')}</Link>}</PageHead>
     <div className="kpis">
       <Kpi icon="wallet" label={t('Collected')} value={money(total)} tone="good" /><Kpi icon="alert" label={t('Total arrears')} value={money(owed)} tone={owed ? 'bad' : ''} foot={<small>{d.arrears.length} {t('students')}</small>} />
       <Kpi icon="check" label={t('Average attendance')} value={avg === null ? '—' : `${avg}%`} />
