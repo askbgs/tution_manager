@@ -21,12 +21,12 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     if (!b) return null;
     return {
       b, k: (await q('SELECT * FROM course WHERE id=$1', [cid]))[0],
-      roster: await q(`SELECT s.id, s.name, s.parent_phone, e.plan, e.status, e.joined_on, e.ended_on, e.discount_note, e.reg_fee_cents, e.monthly_cents, e.full_cents,
+      roster: await q(`SELECT s.id, s.name, s.code, s.parent_phone, e.plan, e.status, e.joined_on, e.ended_on, e.discount_note, e.reg_fee_cents, e.monthly_cents, e.full_cents,
           COALESCE(sum(ib.amount_cents),0)::bigint AS billed, COALESCE(sum(ib.paid_cents),0)::bigint AS paid,
           COALESCE(sum(ib.balance_cents) FILTER (WHERE ib.due_date < $2),0)::bigint AS overdue,
           (SELECT round(100.0*count(*) FILTER (WHERE a.present)/NULLIF(count(*),0)) FROM attendance a WHERE a.student_id=s.id AND a.class_id=$1) AS att
         FROM enrolment e JOIN student s ON s.id=e.student_id LEFT JOIN invoice_balance ib ON ib.student_id=e.student_id AND ib.class_id=e.class_id
-        WHERE e.class_id=$1 GROUP BY s.id, e.plan, e.status, e.joined_on, e.ended_on, e.discount_note, e.reg_fee_cents, e.monthly_cents, e.full_cents
+        WHERE e.class_id=$1 GROUP BY s.id, s.code, e.plan, e.status, e.joined_on, e.ended_on, e.discount_note, e.reg_fee_cents, e.monthly_cents, e.full_cents
         ORDER BY (e.status IN ('active','completed')) DESC, s.name`, [bid, d0]),
       outside: await q(`SELECT id, name FROM student s WHERE active AND NOT EXISTS (SELECT 1 FROM enrolment e WHERE e.student_id=s.id AND e.class_id=$1 AND e.status='active') ORDER BY name`, [bid]),
       others: await q('SELECT id, name, starts_on, seats, active FROM class WHERE course_id=$1 AND id<>$2 AND active ORDER BY starts_on', [cid, bid]),
@@ -66,7 +66,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {now.length === 0 ? <p className="muted">{t('No students in this batch yet.')}</p> : <ul className="croster">{now.map((r) => {
           const pct = Number(r.billed) ? Math.round((100 * Number(r.paid)) / Number(r.billed)) : 0, left = Number(r.billed) - Number(r.paid);
           return <li key={r.id}>
-            <div className="crtop"><Link href={`/students/${r.id}`} className="who"><Avatar name={r.name} size={38} /><span><b>{r.name}</b>
+            <div className="crtop"><Link href={`/students/${r.id}`} className="who"><Avatar name={r.name} size={38} /><span><b>{r.name}{r.code && <span className="sid">{r.code}</span>}</b>
               <small>{r.plan === 'full' ? t('Full payment') : t('Monthly')}{r.discount_note ? ` · ${r.discount_note}` : ''}{r.att !== null ? ` · ${t('Attendance')} ${r.att}%` : ''}</small></span></Link>
               <span className={`badge ${STATUS[r.status][1]}`}>{STATUS[r.status][0]}</span></div>
             {fees && <div className="crpay"><span className="hbar"><i style={{ width: `${pct}%` }} /></span>

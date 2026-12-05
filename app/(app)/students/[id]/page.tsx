@@ -31,7 +31,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <Notice sp={await searchParams} />
     <section className="hero card">
       <div className="hero-main"><Avatar name={s.name} size={72} />
-        <div className="hero-txt"><div className="row"><h1>{s.name}</h1><span className={`badge ${s.active ? 'good' : ''}`}>{t(s.active ? 'Active' : 'Inactive')}</span></div>
+        <div className="hero-txt"><div className="row"><h1>{s.name}</h1>{s.code && <span className="sid lg" title="Student ID">{s.code}</span>}<span className={`badge ${s.active ? 'good' : ''}`}>{t(s.active ? 'Active' : 'Inactive')}</span></div>
           <p className="muted">{s.parent_name ? `${t('Parent')}: ${s.parent_name}` : t('No parent details')}</p>
           <div className="chips">{d.classes.map((c) => <Link key={c.id} href={`/classes/${c.id}`} className="chip">{c.name}</Link>)}</div></div></div>
       <div className="hero-actions">

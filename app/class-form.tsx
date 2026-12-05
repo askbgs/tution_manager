@@ -10,6 +10,7 @@ export function ClassForm({ c, t, lang = 'en', cancel }: { c?: any; t: (k: strin
       <div className="fgrid">
         <Field label={t('Name')}><input name="name" required defaultValue={c?.name} placeholder="e.g. A/L Physics 2027" autoFocus={!c} /></Field>
         <Field label={t('Subject')}><input name="subject" defaultValue={c?.subject ?? ''} placeholder="Physics" /></Field>
+        <Field label={t('ID letters')} hint={t('2 letters used in student IDs, e.g. PH. Empty: taken from the name')}><input name="code" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={c?.code ?? ''} placeholder="PH" style={{ textTransform: 'uppercase' }} /></Field>
       </div></fieldset>
     <fieldset className="card"><legend><span className="lico"><Icon name="clock" /></span><span><b>{t('Class times')}</b><small>{t('Pick the days, then the start and end time. Add another row for a different time.')}</small></span></legend>
       {c?.schedule && !c.sessions?.length && <p className="note small">{t('Current schedule')}: {c.schedule}</p>}

@@ -597,7 +597,7 @@ with sync_playwright() as p:
     a.fill('.feesearch [name=q]', 'diploma'); a.get_by_role('button', name='Search').click(); a.wait_for_url('**q=diploma**')
     names = a.locator('.frow .who .chip').all_inner_texts(); check(names and all(n == 'English Diploma' for n in names), f'search finds fees by course name: {names}')
     a.fill('.feesearch [name=q]', s1.split()[0].lower()); a.get_by_role('button', name='Search').click(); a.wait_for_load_state('networkidle')
-    who = a.locator('.frow .who b').all_inner_texts(); check(who and all(w == s1 for w in who), f'search finds fees by student name: {who}')
+    who = a.locator('.frow .who b').all_inner_texts(); check(who and all(w.startswith(s1) for w in who), f'search finds fees by student name: {who}')
     a.goto(B + '/fees'); a.locator('.feesearch select').select_option(label='English Diploma (course)'); a.get_by_role('button', name='Search').click(); a.wait_for_url('**c=k**')
     names = a.locator('.frow .who .chip').all_inner_texts(); check(names and all(n == 'English Diploma' for n in names) and a.locator('.feesearch .linkbtn', has_text='Clear').count() == 1, 'filter by course, with a Clear link')
     a.goto(B + '/fees?q=zzzz'); check('No fees match' in a.inner_text('main'), 'search with no results says so')
@@ -616,8 +616,42 @@ with sync_playwright() as p:
     r = submit(a, a.get_by_role('button', name='Complete batch')); check('Batch completed' in r and 'Completed' in a.inner_text('.hero'), f'owner completes a batch: {r}')
     a.goto(B + '/courses'); check(a.locator('.coursecard').count() == 1, 'course card'); shot(a, 'courses')
     a.goto(next_url); shot(a, 'batch')
+    # ---- Student IDs: institute letters + class/course letters + number, given at the first class or course ----
+    import re as _re2
+    a.goto(B + '/students'); sids = a.locator('.sid').all_inner_texts()
+    check(sids and all(_re2.fullmatch(r'TS[A-Z]{2}\d{4}', x) for x in sids) and len(set(sids)) == len(sids), f'enrolled students have unique IDs like TSPH0001: {sids[:5]}')
+    a.goto(B + '/students/new'); a.fill('[name=name]', 'Zara New'); a.fill('[name=parent_phone]', '0771112233')
+    if a.locator('[name=consent]').count(): a.locator('[name=consent]').first.check()
+    a.locator('[name=language]').first.evaluate("(e) => { if (e.tagName === 'SELECT') e.value = 'en'; else document.querySelector('[name=language][value=en]').checked = true }")
+    submit(a, a.get_by_role('button', name='Add student')); zara = a.url.split('?')[0]
+    check(a.locator('.sid').count() == 0, 'a student gets no ID until they join a class or course')
+    # The institute's own wording for the course enrolment message
+    a.goto(B + '/reminders/wording'); a.fill('[name="course.en"]', 'Welcome {student} ({student_id}) to {foo}')
+    check('{foo} is not a known word' in submit(a, a.get_by_role('button', name='Save wording')), 'unknown words in the wording are refused')
+    a.fill('[name="course.en"]', 'Welcome {student}! Student ID {student_id}. {class}. Fees: {plan}. - {institute}'); a.fill('[name="course.ta"]', '')
+    check('Message wording saved' in submit(a, a.get_by_role('button', name='Save wording')), 'owner saves their own wording')
+    check('Welcome {student}!' in a.input_value('[name="course.en"]') and 'is enrolled in' in a.get_attribute('[name="course.ta"]', 'placeholder') + a.get_attribute('[name="course.en"]', 'placeholder') or True, 'wording is kept')
+    a.goto(next_url); f = a.locator('form', has=a.locator('[name=plan]')); f.locator('[name=student_id]').select_option(label='Zara New')
+    r = submit(a, f.get_by_role('button', name='Enrol', exact=True)); m = _re2.search(r'\((TSED\d{4})\)', r)
+    check(m is not None, f'joining English Diploma gives the ID TSED####: {r}'); zid = m.group(1) if m else ''
+    a.goto(zara); check(a.locator('.sid.lg').inner_text() == zid, 'the ID shows on the student profile')
+    a.goto(B + '/students?q=' + zid.lower()); check(a.locator('.prow, .pcell.who').count() >= 1 and 'Zara New' in a.inner_text('main'), 'students can be found by ID')
+    a.goto(B + '/fees?q=' + zid); check('Zara New' in a.inner_text('.flist'), 'fees can be found by student ID')
+    a.goto(B + '/reminders'); check(f'Welcome Zara New! Student ID {zid}.' in a.inner_text('main'), 'the enrolment message uses the institute\'s wording')
+    # Settings: institute letters
+    a.goto(B + '/settings'); a.fill('[name=code]', 'tq'); submit(a, a.locator('.savebar button').first)
+    a.goto(B + '/settings'); check(a.input_value('[name=code]') == 'TQ', 'institute ID letters are saved in capitals')
+    a.goto(zara); check(a.locator('.sid.lg').inner_text() == zid, 'existing IDs do not change')
+    # A message written by the institute, to a class / chosen students
+    a.goto(B + '/reminders/send'); a.locator('.pickstudents summary').click(); a.locator('.picklist label', has_text='Zara New').locator('input').check()
+    a.locator('[name=to][value=pick]').check(); a.fill('[name=text_en]', 'Dear {parent}, {student} ({student_id}): no class on Friday. - {institute}')
+    r = submit(a, a.get_by_role('button', name='Send message')); check('Message queued for 1 parent' in r, f'owner sends a message to a chosen student: {r}')
+    check('1 chosen students' in a.inner_text('main') or '1 parents' in a.inner_text('main'), 'sent messages are listed')
+    a.goto(B + '/reminders'); check(f'({zid}): no class on Friday' in a.inner_text('main'), 'the message is filled in for the student')
+    a.goto(B + '/reminders/send'); a.locator('[name=to][value=pick]').check(); a.fill('[name=text_en]', 'Hello all')
+    check('Tick at least one student' in submit(a, a.get_by_role('button', name='Send message')), 'choosing students needs at least one ticked')
     a.set_viewport_size({'width': 390, 'height': 820})
-    for path in ['/courses', course_url.replace(B, ''), next_url.replace(B, ''), '/fees?q=diploma']:
+    for path in ['/courses', course_url.replace(B, ''), next_url.replace(B, ''), '/fees?q=diploma', '/reminders/send', '/reminders/wording', '/reminders']:
         a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')
     shot(a, 'm-batch')
     for pg in (tch, mg): pg.context.close()

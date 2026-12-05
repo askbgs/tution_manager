@@ -56,6 +56,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             <Field label={t('Registration fee (LKR)')}><input name="reg_fee" inputMode="decimal" defaultValue={(k.reg_fee_cents / 100).toFixed(2)} /></Field>
             <Field label={t('Monthly fee (LKR)')}><input name="monthly" required inputMode="decimal" defaultValue={(k.monthly_cents / 100).toFixed(2)} /></Field>
             <Field label={t('Full course price (LKR)')}><input name="full" inputMode="decimal" defaultValue={k.full_cents ? (k.full_cents / 100).toFixed(2) : ''} /></Field>
+            <Field label={t('ID letters')} hint={t('2 letters used in student IDs, e.g. DM. Empty: taken from the name')}><input name="code" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={k.code ?? ''} placeholder="DM" style={{ textTransform: 'uppercase' }} /></Field>
             <Field label={t('Description')}><input name="description" maxLength={300} defaultValue={k.description ?? ''} /></Field>
             <label className="check"><input type="checkbox" name="active" defaultChecked={k.active} />{t('Open for new batches')}</label>
             <p className="muted small">{t('Changed fees apply to new enrolments. Bills already created stay the same.')}</p>

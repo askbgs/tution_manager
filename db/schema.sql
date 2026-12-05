@@ -297,3 +297,22 @@ DROP POLICY IF EXISTS tenant ON course;
 CREATE POLICY tenant ON course TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int);
 GRANT SELECT, INSERT, UPDATE, DELETE ON course TO tcm_app;
 GRANT USAGE, SELECT ON SEQUENCE course_id_seq TO tcm_app;
+
+-- ---------- Student IDs (e.g. TSDM0001) and message wording ----------
+-- Institute letters + class/course letters + a running number, given at the first class or course a student joins.
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS code text CHECK (code ~ '^[A-Z]{2}$'), ADD COLUMN IF NOT EXISTS student_seq int NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS msg_templates jsonb NOT NULL DEFAULT '{}';
+ALTER TABLE class ADD COLUMN IF NOT EXISTS code text CHECK (code ~ '^[A-Z]{2}$');
+ALTER TABLE course ADD COLUMN IF NOT EXISTS code text CHECK (code ~ '^[A-Z]{2}$');
+ALTER TABLE student ADD COLUMN IF NOT EXISTS code text;
+CREATE UNIQUE INDEX IF NOT EXISTS student_code ON student (institute_id, code) WHERE code IS NOT NULL;
+-- A message written by the institute and sent to a group of parents.
+CREATE TABLE IF NOT EXISTS broadcast (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE, created_by int REFERENCES app_user ON DELETE SET NULL,
+  audience text NOT NULL, text_en text NOT NULL, text_ta text, recipients int NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE broadcast ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant ON broadcast;
+CREATE POLICY tenant ON broadcast TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int);
+GRANT SELECT, INSERT, UPDATE ON broadcast TO tcm_app;
+GRANT USAGE, SELECT ON SEQUENCE broadcast_id_seq TO tcm_app;
+GRANT UPDATE (code, student_seq, msg_templates) ON institute TO tcm_app;

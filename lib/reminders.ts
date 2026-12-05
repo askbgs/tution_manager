@@ -4,7 +4,7 @@ import { billPart } from './courses';
 import { PLANS, smsUnits, smsUsed, SMS_OVER } from './plans';
 import { summary, type Session } from './schedule';
 
-export type Kind = 'before' | 'overdue' | 'overdue7' | 'absent' | 'timetable' | 'timechange' | 'course';
+export type Kind = 'before' | 'overdue' | 'overdue7' | 'absent' | 'timetable' | 'timechange' | 'course' | 'custom';
 type P = { student: string; cls: string; institute: string; amount?: number; date: string; time?: string; times: string; plan: string };
 const at = (p: P) => (p.time ? ` (${p.time})` : '');
 const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
@@ -16,6 +16,7 @@ const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
     timetable: (p) => `Class times for ${p.student}: ${p.cls}, ${p.times}. - ${p.institute}`,
     timechange: (p) => `Class time change: ${p.student}'s ${p.cls} class is now ${p.times}. - ${p.institute}`,
     course: (p) => `${p.student} is enrolled in ${p.cls}, ${p.date}.${p.times ? ` Class times: ${p.times}.` : ''} Fees: ${p.plan}. - ${p.institute}`,
+    custom: () => '',
   },
   ta: {
     before: (p) => `நினைவூட்டல்: ${p.student} இன் ${p.cls} வகுப்புக் கட்டணம் ${money(p.amount!)}, ${p.date} அன்று செலுத்த வேண்டும். - ${p.institute}`,
@@ -25,34 +26,39 @@ const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
     timetable: (p) => `${p.student} இன் ${p.cls} வகுப்பு நேரங்கள்: ${p.times}. - ${p.institute}`,
     timechange: (p) => `நேர மாற்றம்: ${p.student} இன் ${p.cls} வகுப்பு இனி ${p.times}. - ${p.institute}`,
     course: (p) => `${p.student} ${p.cls} பாடநெறியில் சேர்க்கப்பட்டார், ${p.date}.${p.times ? ` வகுப்பு நேரங்கள்: ${p.times}.` : ''} கட்டணம்: ${p.plan}. - ${p.institute}`,
+    custom: () => '',
   },
 };
 
 /** Queues one message. The unique dedupe key means repeat runs never create a second copy. */
 export type CoursePlan = { plan: 'monthly' | 'full'; reg: number; monthly: number; full: number; bills: number; dueDay: number };
-type Opts = { cls: string; date?: string; invoiceId?: number | null; amount?: number; time?: string; sessions?: Session[]; bill?: { kind: string; seq: number | null; of_months: number | null }; course?: CoursePlan };
+type Opts = { cls: string; date?: string; invoiceId?: number | null; amount?: number; time?: string; sessions?: Session[]; bill?: { kind: string; seq: number | null; of_months: number | null }; course?: CoursePlan; text?: { en: string; ta?: string | null } };
 function planText(c: CoursePlan, lang: 'en' | 'ta') {
   const reg = c.reg ? (lang === 'ta' ? `பதிவுக் கட்டணம் ${money(c.reg)}, ` : `registration ${money(c.reg)}, then `) : '';
   if (c.plan === 'full') return reg + (lang === 'ta' ? `முழுப் பாடநெறிக் கட்டணம் ${money(c.full)}` : `full course fee ${money(c.full)}`);
   return reg + (lang === 'ta' ? `மாதம் ${money(c.monthly)} × ${c.bills} மாதங்கள் (ஒவ்வொரு மாதமும் ${c.dueDay} ஆம் திகதி)` : `${money(c.monthly)} a month for ${c.bills} months (due on day ${c.dueDay} of each month)`);
 }
-export async function queue(q: Q, studentId: number, kind: Kind, key: string, { cls, date = '', invoiceId = null, amount, time, sessions = [], bill, course }: Opts) {
-  const [s] = await q('SELECT s.*, i.name AS institute FROM student s JOIN institute i ON i.id=s.institute_id WHERE s.id=$1', [studentId]);
+export async function queue(q: Q, studentId: number, kind: Kind, key: string, { cls, date = '', invoiceId = null, amount, time, sessions = [], bill, course, text }: Opts) {
+  const [s] = await q('SELECT s.*, i.name AS institute, i.msg_templates AS tpl FROM student s JOIN institute i ON i.id=s.institute_id WHERE s.id=$1', [studentId]);
   if (!s || !s.active || !s.consent) return 0;
   let n = 0;
   for (const ch of (s.channels?.length ? s.channels : [s.channel]) as string[]) {
     // The main channel keeps the plain key (as before multi-channel); others get "@channel", so each is sent once.
-    n += await queueOne(q, s, ch, ch === s.channel ? key : `${key}@${ch}`, kind, { cls, date, invoiceId, amount, time, sessions, bill, course });
+    n += await queueOne(q, s, ch, ch === s.channel ? key : `${key}@${ch}`, kind, { cls, date, invoiceId, amount, time, sessions, bill, course, text });
   }
   return n;
 }
-async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, { cls: clsName, date = '', invoiceId = null, amount, time, sessions = [], bill, course }: Opts) {
+async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, { cls: clsName, date = '', invoiceId = null, amount, time, sessions = [], bill, course, text }: Opts) {
   const to = channel === 'email' ? s.parent_email : s.parent_phone;
   if (!to) return 0;
   const times = summary(sessions, s.language);
   if ((kind === 'timetable' || kind === 'timechange') && !times) return 0;
   const part = bill ? billPart(bill, s.language) : '', cls = part ? `${clsName} (${part})` : clsName, plan = course ? planText(course, s.language) : '';
-  let body = TEXT[s.language as 'en' | 'ta'][kind]({ student: s.name, cls, institute: s.institute, amount, date, time, times, plan });
+  const lang = s.language as 'en' | 'ta', vars = { student: s.name, student_id: s.code ?? '', parent: s.parent_name ?? '', class: cls, institute: s.institute, amount: amount != null ? money(amount) : '', date, time: time ?? '', times, plan };
+  // The institute's own wording (Reminders → Message wording) replaces the built-in text; custom messages are written by them.
+  const own = kind === 'custom' ? (lang === 'ta' && text?.ta?.trim() ? text.ta : text?.en ?? '') : s.tpl?.[`${kind}.${lang}`];
+  let body = own ? fill(own, vars) : TEXT[lang][kind]({ student: s.name, cls, institute: s.institute, amount, date, time, times, plan });
+  if (!body.trim()) return 0;
   // Typographic dashes and dots would make an English SMS Unicode (70 characters a unit instead of 160).
   if (channel === 'sms') body = body.replace(/[–—]/g, '-').replace(/ · /g, '; ');
   // WhatsApp Business templates take the variable parts separately, in this order.
@@ -66,6 +72,7 @@ async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, 
   const params = kind === 'absent' ? [s.name, cls, time || '-', date, s.institute]
     : kind === 'timetable' || kind === 'timechange' ? [s.name, cls, times, s.institute]
     : kind === 'course' ? [s.name, cls, date, times || '-', plan, s.institute]
+    : kind === 'custom' ? [s.name, body, s.institute]
     : [s.name, cls, money(amount!), date, s.institute];
   const r = await q(
     `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,sms_units,status,error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
@@ -104,3 +111,13 @@ export async function queueTimetable(q: Q, classId: number, kind: 'timetable' | 
   }
   return n;
 }
+
+/** Words that can be used in message wording, written in curly brackets. */
+export const PLACEHOLDERS = ['student', 'student_id', 'parent', 'class', 'amount', 'date', 'time', 'times', 'plan', 'institute'] as const;
+export const fill = (tpl: string, v: Record<string, string>) => tpl.replace(/\{(\w+)\}/g, (m, k) => (k in v ? v[k] : m)).replace(/[ \t]+/g, ' ').trim();
+/** The built-in wording of a message kind, with {placeholders} in place of the details. */
+export function defaultWording(kind: Exclude<Kind, 'custom'>, lang: 'en' | 'ta') {
+  const AMT = 123456789;
+  return TEXT[lang][kind]({ student: '{student}', cls: '{class}', institute: '{institute}', amount: AMT, date: '{date}', time: '{time}', times: '{times}', plan: '{plan}' }).replace(money(AMT), '{amount}');
+}
+export const WORDING_KINDS = ['before', 'overdue', 'overdue7', 'absent', 'timetable', 'timechange', 'course'] as const;

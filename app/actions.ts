@@ -1,4 +1,5 @@
 'use server';
+import { assignStudentCode, cleanCode } from '@/lib/codes';
 import { readLogo } from '@/lib/logo';
 import { parseSlots, span, summary } from '@/lib/schedule';
 import { cookies, headers } from 'next/headers';
@@ -227,6 +228,7 @@ export async function importStudents(f: FormData) {
           if (!c) throw new UserError(`Row ${i + 2}: class "${get('class')}" does not exist. Nothing was imported.`);
           if (c.course_id) throw new UserError(`Row ${i + 2}: "${get('class')}" is a course batch. Enrol course students on the Courses page. Nothing was imported.`);
           await q('INSERT INTO enrolment (institute_id,student_id,class_id) VALUES ($1,$2,$3) ON CONFLICT (student_id,class_id) DO UPDATE SET active=true', [u.institute_id, s.id, c.id]);
+          await assignStudentCode(q, u.institute_id, s.id, c.id);
         }
       }
       return { to: '/students', msg: `Imported ${added} students, ${skipped} already existed` };
@@ -241,10 +243,10 @@ export async function saveClass(f: FormData) {
     let cid = id, before = '';
     if (id) {
       before = (await q("SELECT string_agg(weekday||' '||starts||'-'||ends, ',' ORDER BY weekday, starts) AS v FROM class_session WHERE class_id=$1", [id]))[0]?.v ?? '';
-      const r = await q('UPDATE class SET name=$2,subject=$3,schedule=$4,fee_cents=$5,active=$6 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') === 'on']);
+      const r = await q('UPDATE class SET name=$2,subject=$3,schedule=$4,fee_cents=$5,active=$6,code=$7 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') === 'on', cleanCode(str(f, 'code'))]);
       if (!r.length) throw new UserError('Class not found');
       await q('DELETE FROM class_session WHERE class_id=$1', [id]);
-    } else cid = (await q('INSERT INTO class (institute_id,name,subject,schedule,fee_cents) VALUES ($1,$2,$3,$4,$5) RETURNING id', [u.institute_id, ...v]))[0].id;
+    } else cid = (await q('INSERT INTO class (institute_id,name,subject,schedule,fee_cents,code) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [u.institute_id, ...v, cleanCode(str(f, 'code'))]))[0].id;
     for (const s of sessions)
       await q('INSERT INTO class_session (institute_id,class_id,weekday,starts,ends) VALUES ($1,$2,$3,$4,$5)', [u.institute_id, cid, s.weekday, s.starts, s.ends]);
     if (id && sessions.length && f.get('notify') === 'on') {
@@ -264,6 +266,7 @@ export async function enrol(f: FormData) {
     else {
       await q('INSERT INTO enrolment (institute_id,student_id,class_id,fee_cents) VALUES ($1,$2,$3,$4) ON CONFLICT (student_id,class_id) DO UPDATE SET active=true, fee_cents=EXCLUDED.fee_cents',
         [u.institute_id, sid, cls, str(f, 'fee') ? cents(str(f, 'fee')) : null]);
+      await assignStudentCode(q, u.institute_id, sid, cls);
       if (f.get('send_times') === 'on' && await queueTimetable(q, cls, 'timetable', sid)) return 'Enrolled. The class times will be sent to the parent.';
     }
   }));
@@ -357,7 +360,8 @@ export async function saveSettings(f: FormData) {
     const tagline = str(f, 'tagline').slice(0, 120) || null, address = str(f, 'address').slice(0, 250) || null;
     const file = f.get('logo'), logo = file instanceof File && file.size ? await readLogo(file) : null;
     await tenant(u.institute_id, async (q) => {
-      await q('UPDATE institute SET name=$2,phone=$3,due_day=$4,remind_before=$5,tagline=$6,address=$7 WHERE id=$1', [u.institute_id, need(f, 'name', 'Name'), str(f, 'phone') || null, due, before, tagline, address]);
+      if (str(f, 'code') && !cleanCode(str(f, 'code'))) throw new UserError('Student ID letters must be exactly 2 letters (A–Z)');
+      await q('UPDATE institute SET name=$2,phone=$3,due_day=$4,remind_before=$5,tagline=$6,address=$7,code=$8 WHERE id=$1', [u.institute_id, need(f, 'name', 'Name'), str(f, 'phone') || null, due, before, tagline, address, cleanCode(str(f, 'code'))]);
       if (logo) await q('UPDATE institute SET logo=$2,logo_type=$3 WHERE id=$1', [u.institute_id, logo.data, logo.type]);
       else if (f.get('remove_logo') === 'on') await q('UPDATE institute SET logo=NULL,logo_type=NULL WHERE id=$1', [u.institute_id]);
     });

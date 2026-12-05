@@ -18,9 +18,11 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     rows: await q(`SELECT m.*, s.name FROM message m JOIN student s ON s.id=m.student_id
                     WHERE $1='all' OR m.status=$1 OR ($1='queued' AND m.status='sending') ORDER BY m.updated_at DESC, m.id DESC LIMIT 200`, [st]),
   }));
-  const kind: Record<string, string> = { before: t('Fee due soon'), overdue: t('Fee overdue'), overdue7: t('Second reminder'), absent: t('Absence alert'), course: t('Course enrolment'), timetable: t('Class times'), timechange: t('Class time change') };
+  const kind: Record<string, string> = { before: t('Fee due soon'), overdue: t('Fee overdue'), overdue7: t('Second reminder'), absent: t('Absence alert'), course: t('Course enrolment'), custom: t('Your message'), timetable: t('Class times'), timechange: t('Class time change') };
   return <><PageHead title={t('Reminders')} sub={t('Messages to parents, sent automatically')}>
-      <form action={runReminders}><button><Icon name="send" />{t('Queue due reminders now')}</button></form></PageHead>
+      <Link href="/reminders/send" className="btn"><Icon name="send" />{t('Send a message')}</Link>
+      <Link href="/reminders/wording" className="btn secondary"><Icon name="edit" />{t('Message wording')}</Link>
+      <form action={runReminders}><button className="secondary"><Icon name="clock" />{t('Queue due reminders now')}</button></form></PageHead>
     <Notice sp={sp} />
     {(() => {
       const n8n = n8nState(d.seen), mins = n8n.mins, ok = n8n.ok;

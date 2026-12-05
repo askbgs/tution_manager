@@ -24,6 +24,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <Field label={t('Monthly fee (LKR)')}><input name="monthly" required inputMode="decimal" placeholder="0.00" /></Field>
       <Field label={t('Full course price (LKR)')} hint={t('Optional. A lower price for paying everything at once')}><input name="full" inputMode="decimal" /></Field>
     </div>
+    <Field label={t('ID letters')} hint={t('2 letters used in student IDs, e.g. DM. Empty: taken from the name')}><input name="code" maxLength={2} pattern="[A-Za-z]{2}" placeholder="DM" style={{ textTransform: 'uppercase' }} /></Field>
     <Field label={t('Description')}><input name="description" maxLength={300} /></Field>
     <div className="savebar inline"><button><Icon name="check" />{t('Add course')}</button></div></fieldset></form>;
   return <><PageHead title={t('Courses')} sub={t('Fixed-length courses with batches, a registration fee and monthly or full payment')} />

@@ -819,3 +819,10 @@ button .spin{margin-right:8px;vertical-align:-3px}
 @media (prefers-color-scheme:dark){.frow .kindtxt{color:#c4b5fd}}
 @media (max-width:1250px){.frow{grid-template-columns:minmax(0,1fr) auto}}
 @media (max-width:640px){.feesearch select{flex:1 1 100%}.feesearch button{flex:1}}
+.sid{display:inline-block;margin-left:8px;padding:1px 7px;border-radius:6px;font:600 11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.04em;background:color-mix(in srgb,var(--brand) 12%,transparent);color:var(--brand);vertical-align:2px;white-space:nowrap}
+.sid.lg{font-size:13px;padding:3px 9px;margin-left:0;vertical-align:0}
+.audience{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:8px}
+.pickstudents{margin-top:10px}.pickstudents summary{list-style:none;cursor:pointer;font-size:13.5px}.pickstudents summary::-webkit-details-marker{display:none}
+.picklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:4px 12px;max-height:320px;overflow:auto;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:12px}
+.wordhelp .chips{margin:8px 0}.wordhelp code,.wording textarea::placeholder{font-size:12.5px}
+.wording textarea{min-height:110px}

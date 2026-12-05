@@ -1,3 +1,4 @@
+import { initials } from '@/lib/codes';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
@@ -21,6 +22,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
           l={{ choose: t('Upload logo'), change: t('Change logo'), remove: t('Remove logo'), hint: t('PNG, JPG or WebP, up to 300 KB. A square logo looks best.'), tooBig: t('The logo must be 300 KB or smaller. Try a smaller PNG or JPG.') }} /></div>
         <div className="fgrid"><Field label={t('Institute name')}><input name="name" defaultValue={d.i.name} required /></Field>
           <Field label={t('Tagline')} hint={t('A short line under your name, e.g. Excellence in Science since 2010')}><input name="tagline" maxLength={120} defaultValue={d.i.tagline ?? ''} placeholder={t('e.g. Excellence in Science since 2010')} /></Field>
+          <Field label={t('Student ID letters')} hint={`${t('2 letters at the start of every student ID')}: ${(d.i.code ?? initials(d.i.name))}DM0001`}><input name="code" maxLength={2} pattern="[A-Za-z]{2}" defaultValue={d.i.code ?? ''} placeholder={initials(d.i.name)} style={{ textTransform: 'uppercase' }} /></Field>
           <Field label={t('Contact number')}><input name="phone" type="tel" defaultValue={d.i.phone ?? ''} placeholder="026 222 1234" /></Field>
           <Field label={t('District')}><input value={d.i.district} disabled /></Field></div>
         <Field label={t('Address')}><textarea name="address" rows={2} maxLength={250} defaultValue={d.i.address ?? ''} placeholder="No. 12, Main Street, Trincomalee" /></Field></fieldset>

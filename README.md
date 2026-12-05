@@ -274,3 +274,15 @@ For courses like "English Diploma, 6 months" that are run as intakes.
 ## Deleting a sign-up (admin)
 
 On a client that never entered its activation code, the admin can use **Delete this sign-up** (under "Waiting for activation"). Type the institute name to confirm and add a reason. The institute, its owner login and everything under it are removed permanently, and the deletion stays in the admin log. Active clients and clients with plan payments on record cannot be deleted; pause them instead.
+
+## Student IDs
+
+Every student gets an ID the first time they join a class or course, for example **TSDM0001**:
+2 letters for the institute (Settings → Student ID letters; default from the institute name), 2 letters for the class or course they first joined (the "ID letters" field on the class or course; default from its name), and a running number for the institute. The ID stays the same when the student joins more classes, moves batch, or when the letters are changed later. Students already enrolled get IDs the first time the Students page is opened.
+IDs show on the student list and profile, fees, course rosters and receipts, and both the Students and Fees searches find students by ID.
+
+## Messages to parents
+
+- **Send a message** (Reminders → Send a message): write a message in English and, optionally, Tamil, and send it to all active students, students with overdue fees, one class or course batch, or chosen students. It goes by each parent's chosen ways (WhatsApp, SMS, email), only to parents who agreed to messages. SMS counts against the plan's allowance. The last 10 sent messages are listed.
+- **Message wording** (Reminders → Message wording): replace the built-in text of the automatic messages (fee reminders, overdue notices, absence alerts, class times, time changes, course enrolment) in English and Tamil. An empty box uses the built-in wording shown in it.
+- Words in curly brackets are filled in for each student: `{student}`, `{student_id}`, `{parent}`, `{class}`, `{amount}`, `{date}`, `{time}`, `{times}`, `{plan}`, `{institute}`.

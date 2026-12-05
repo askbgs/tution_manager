@@ -2,6 +2,7 @@
 import { requireUser } from '@/lib/auth';
 import { tenant, type Q } from '@/lib/db';
 import { done, need, str } from '@/lib/action';
+import { assignStudentCode, cleanCode } from '@/lib/codes';
 import { cancelFutureBills, createCourseBills, endsOn, monthPlus, monthsPassed, readTerms } from '@/lib/courses';
 import { queue } from '@/lib/reminders';
 import { cents, isDate, today, UserError } from '@/lib/util';
@@ -18,16 +19,17 @@ export async function saveCourse(f: FormData) {
     const full = str(f, 'full') ? cents(str(f, 'full')) : null;
     if (monthly <= 0 && !full) throw new UserError('Enter the monthly fee');
     if (full !== null && full <= 0) throw new UserError('The full course price must be more than 0, or leave it empty');
+    if (str(f, 'code') && !cleanCode(str(f, 'code'))) throw new UserError('ID letters must be exactly 2 letters (A–Z)');
     const v = [name, months, reg, monthly, full, str(f, 'description').slice(0, 300) || null];
     try {
       if (id) {
         const [old] = await q(`SELECT months, EXISTS (SELECT 1 FROM enrolment e JOIN class c ON c.id=e.class_id WHERE c.course_id=$1) AS used FROM course WHERE id=$1`, [id]);
         if (old && old.used && old.months !== months) throw new UserError('Students are already enrolled, so the course length cannot change. Add a new course instead.');
-        const r = await q('UPDATE course SET name=$2, months=$3, reg_fee_cents=$4, monthly_cents=$5, full_cents=$6, description=$7, active=$8 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') !== null || !f.has('active_shown')]);
+        const r = await q('UPDATE course SET name=$2, months=$3, reg_fee_cents=$4, monthly_cents=$5, full_cents=$6, description=$7, active=$8, code=$9 WHERE id=$1 RETURNING id', [id, ...v, f.get('active') !== null || !f.has('active_shown'), cleanCode(str(f, 'code'))]);
         if (!r.length) throw new UserError('Course not found');
         return { to: `/courses/${id}`, msg: 'Course saved. New fees apply to new enrolments.' };
       }
-      const [c] = await q('INSERT INTO course (institute_id,name,months,reg_fee_cents,monthly_cents,full_cents,description) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [u.institute_id, ...v]);
+      const [c] = await q('INSERT INTO course (institute_id,name,months,reg_fee_cents,monthly_cents,full_cents,description,code) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v, cleanCode(str(f, 'code'))]);
       return { to: `/courses/${c.id}`, msg: 'Course added. Now add its first batch.' };
     } catch (e: any) { throw e?.code === '23505' ? new UserError('A course with this name already exists') : e; }
   }));
@@ -83,6 +85,7 @@ export async function enrolCourse(f: FormData) {
       ON CONFLICT (student_id,class_id) DO UPDATE SET plan=EXCLUDED.plan, status='active', joined_on=EXCLUDED.joined_on, ended_on=NULL, reg_fee_cents=EXCLUDED.reg_fee_cents,
         monthly_cents=EXCLUDED.monthly_cents, full_cents=EXCLUDED.full_cents, discount_note=EXCLUDED.discount_note, active=true`,
       [u.institute_id, sid, bid, terms.plan, day, terms.reg, terms.monthly, terms.full, note]);
+    const code = await assignStudentCode(q, u.institute_id, sid, bid);
     const bills = await createCourseBills(q, { instituteId: u.institute_id, studentId: sid, classId: bid, start: b.starts_on, months: b.months, day, terms, seqs });
     let sent = false;
     if (f.get('send') === 'on') {
@@ -91,7 +94,7 @@ export async function enrolCourse(f: FormData) {
       sent = !!(await queue(q, sid, 'course', `course:${bid}:${sid}:${Date.now().toString(36)}`, { cls: b.name, date: `${b.starts_on} – ${b.ends}`, sessions,
         course: { plan: terms.plan, reg: terms.reg, monthly: terms.monthly, full: terms.full, bills: seqs ? seqs.length : b.months, dueDay: due_day } }));
     }
-    return `${s.name} enrolled. ${bills} bill${bills === 1 ? '' : 's'} created${sent ? ' and the payment plan will be sent to the parent' : ''}.`;
+    return `${s.name}${code ? ` (${code})` : ''} enrolled. ${bills} bill${bills === 1 ? '' : 's'} created${sent ? ' and the payment plan will be sent to the parent' : ''}.`;
   }));
 }
 export async function dropCourse(f: FormData) {
