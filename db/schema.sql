@@ -259,3 +259,41 @@ DO $$ DECLARE t text; BEGIN
   END LOOP;
 END $$;
 GRANT USAGE, SELECT ON SEQUENCE expense_category_id_seq, recurring_expense_id_seq, expense_id_seq, cash_close_id_seq TO tcm_app;
+
+-- ---------- Courses: fixed-length courses run in batches (intakes) ----------
+-- A course sets the fees; each batch is a class (so times, attendance and timetables work as for any class).
+CREATE TABLE IF NOT EXISTS course (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE,
+  name text NOT NULL, months smallint NOT NULL CHECK (months BETWEEN 1 AND 36),
+  reg_fee_cents bigint NOT NULL DEFAULT 0 CHECK (reg_fee_cents >= 0), monthly_cents bigint NOT NULL CHECK (monthly_cents >= 0),
+  full_cents bigint CHECK (full_cents > 0), description text, active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (institute_id, id));
+CREATE UNIQUE INDEX IF NOT EXISTS course_name ON course (institute_id, lower(name));
+ALTER TABLE class ADD COLUMN IF NOT EXISTS course_id int, ADD COLUMN IF NOT EXISTS starts_on date, ADD COLUMN IF NOT EXISTS seats int CHECK (seats > 0);
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'class_course_fk') THEN
+    ALTER TABLE class ADD CONSTRAINT class_course_fk FOREIGN KEY (institute_id, course_id) REFERENCES course (institute_id, id);
+  END IF;
+END $$;
+-- What a student agreed to pay for a course batch, and where the enrolment stands.
+ALTER TABLE enrolment ADD COLUMN IF NOT EXISTS plan text CHECK (plan IN ('monthly','full')),
+  ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','completed','dropped','moved')),
+  ADD COLUMN IF NOT EXISTS joined_on date, ADD COLUMN IF NOT EXISTS ended_on date,
+  ADD COLUMN IF NOT EXISTS reg_fee_cents bigint, ADD COLUMN IF NOT EXISTS monthly_cents bigint, ADD COLUMN IF NOT EXISTS full_cents bigint,
+  ADD COLUMN IF NOT EXISTS discount_note text;
+-- Course bills: a registration fee, "Month 3 of 6", or the full course fee. Monthly class fees stay kind 'monthly'.
+ALTER TABLE invoice ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT 'monthly' CHECK (kind IN ('monthly','registration','course_month','full')),
+  ADD COLUMN IF NOT EXISTS seq smallint, ADD COLUMN IF NOT EXISTS of_months smallint;
+ALTER TABLE invoice DROP CONSTRAINT IF EXISTS invoice_student_id_class_id_period_key;
+CREATE UNIQUE INDEX IF NOT EXISTS invoice_one ON invoice (student_id, class_id, period, kind);
+DROP VIEW IF EXISTS invoice_balance;
+CREATE VIEW invoice_balance WITH (security_invoker = true) AS
+  SELECT i.*, COALESCE(p.paid,0)::bigint AS paid_cents, (i.amount_cents - COALESCE(p.paid,0))::bigint AS balance_cents
+  FROM invoice i LEFT JOIN (SELECT invoice_id, SUM(amount_cents) paid FROM payment WHERE NOT voided GROUP BY invoice_id) p
+    ON p.invoice_id = i.id;
+GRANT SELECT ON invoice_balance TO tcm_app;
+ALTER TABLE course ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant ON course;
+CREATE POLICY tenant ON course TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int);
+GRANT SELECT, INSERT, UPDATE, DELETE ON course TO tcm_app;
+GRANT USAGE, SELECT ON SEQUENCE course_id_seq TO tcm_app;

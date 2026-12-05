@@ -223,8 +223,9 @@ export async function importStudents(f: FormData) {
           try { await assertStudentRoom(q, u.institute_id); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message} Nothing was imported.`); }
           [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent,channels) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [u.institute_id, ...v]); added++; }
         if (get('class')) {
-          const [c] = await q('SELECT id FROM class WHERE lower(name)=lower($1)', [get('class')]);
+          const [c] = await q('SELECT id, course_id FROM class WHERE lower(name)=lower($1)', [get('class')]);
           if (!c) throw new UserError(`Row ${i + 2}: class "${get('class')}" does not exist. Nothing was imported.`);
+          if (c.course_id) throw new UserError(`Row ${i + 2}: "${get('class')}" is a course batch. Enrol course students on the Courses page. Nothing was imported.`);
           await q('INSERT INTO enrolment (institute_id,student_id,class_id) VALUES ($1,$2,$3) ON CONFLICT (student_id,class_id) DO UPDATE SET active=true', [u.institute_id, s.id, c.id]);
         }
       }
@@ -258,6 +259,7 @@ export async function enrol(f: FormData) {
   await done(`/classes/${cls}`, () => tenant(u.institute_id, async (q) => {
     const sid = Number(str(f, 'student_id'));
     if (!sid) throw new UserError('Choose a student');
+    if ((await q('SELECT 1 FROM class WHERE id=$1 AND course_id IS NOT NULL', [cls])).length) throw new UserError('This is a course batch. Enrol or remove students on its course page.');
     if (str(f, 'remove')) await q('UPDATE enrolment SET active=false WHERE class_id=$1 AND student_id=$2', [cls, sid]);
     else {
       await q('INSERT INTO enrolment (institute_id,student_id,class_id,fee_cents) VALUES ($1,$2,$3,$4) ON CONFLICT (student_id,class_id) DO UPDATE SET active=true, fee_cents=EXCLUDED.fee_cents',
@@ -301,9 +303,9 @@ export async function createInvoices(f: FormData) {
     const r = await q(
       `INSERT INTO invoice (institute_id,student_id,class_id,period,due_date,amount_cents)
        SELECT e.institute_id,e.student_id,e.class_id,$1::date,$1::date + (i.due_day-1), COALESCE(e.fee_cents,c.fee_cents)
-         FROM enrolment e JOIN class c ON c.id=e.class_id AND c.active JOIN student s ON s.id=e.student_id AND s.active JOIN institute i ON i.id=e.institute_id
+         FROM enrolment e JOIN class c ON c.id=e.class_id AND c.active AND c.course_id IS NULL JOIN student s ON s.id=e.student_id AND s.active JOIN institute i ON i.id=e.institute_id
         WHERE e.active AND COALESCE(e.fee_cents,c.fee_cents) > 0
-       ON CONFLICT (student_id,class_id,period) DO NOTHING RETURNING id`, [month + '-01']);
+       ON CONFLICT (student_id,class_id,period,kind) DO NOTHING RETURNING id`, [month + '-01']);
     return `${r.length} fees created`;
   }));
 }

@@ -254,3 +254,19 @@ Included in the **Centre** plan and the **14-day free trial** only (`finance` in
 - **Profit & loss** (Money → Profit & loss): fees collected minus expenses for the month, the margin, the profit for the year so far, a 12-month chart, income by class and expenses by category. The owner's dashboard shows this month's profit.
 - **Close the day** (from Fees or Expenses): cash fees a person received today minus cash they paid out, compared with the cash they count. It shows over or short and keeps a history. Owners and managers see everyone's.
 - **Permissions**: "Record expenses and close the day" (Cashier and Office admin roles have it), "Void expenses; expense categories and monthly expenses", and "See profit and loss" (owner and Manager only).
+
+## Courses (fixed-length, with batches)
+
+For courses like "English Diploma, 6 months" that are run as intakes.
+
+- **Course** (Classroom → Courses): name, length in months, a one-time **registration fee**, a **monthly fee**, and an optional lower **full-course price**. Changed fees apply to new enrolments only; the length is locked once students are enrolled.
+- **Batches**: each intake has a start date and an optional seat limit. A batch is a class underneath, so class times, attendance, absence alerts and timetables work as usual (Edit times). Batches are listed under their course, not on the Classes page.
+- **Enrolling**: pick the student and how they pay — **Monthly** (registration fee due today, then one bill per course month on the institute's due day) or **Full upfront** (registration fee plus one bill for the full price). All bills are created at once, labelled "Registration fee", "Month 3 of 6" or "Full course fee" on the fees list, receipts and reminders.
+  - Joining a running batch: skip the months already passed (default) or charge all months (past ones due today).
+  - Waive the registration fee or give a % discount; a reason is required and shown on the roster.
+  - The parent can be sent the payment plan and class times by WhatsApp, SMS or email.
+- **Payments**: "Record payment" on the batch roster or the student profile takes one amount and pays the oldest course bills first, one receipt per bill. The normal Fees page works too.
+- **Move batch**: unpaid months not yet due move to the new batch; the registration fee is not charged again.
+- **Leave course**: future unpaid bills are cancelled; bills already due stay as arrears.
+- **Complete batch**: marks everyone as completed and takes the batch off attendance.
+- The dashboard shows batches starting in the next 45 days; Profit & loss splits income into monthly class fees, course fees and registration fees. "Create monthly fees" skips course batches.

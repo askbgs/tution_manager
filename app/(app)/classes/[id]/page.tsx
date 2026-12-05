@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 import { can, requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
@@ -20,6 +20,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     owed: (await q('SELECT COALESCE(sum(balance_cents),0)::bigint AS v FROM invoice_balance WHERE class_id=$1 AND balance_cents>0 AND due_date<$2', [id, today()]))[0].v,
   }));
   if (!d.c) notFound();
+  if (d.c.course_id) redirect(`/courses/${d.c.course_id}/batch/${id}`);
   const c = d.c, monthly = d.inside.reduce((a, s) => a + (s.fee_cents ?? c.fee_cents), 0);
   return <>
     <Link href="/classes" className="backlink"><Icon name="back" />{t('Classes')}</Link>

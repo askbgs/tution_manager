@@ -11,9 +11,10 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser({ perm: 'classes' }), { t, lang } = await getT();
   const rows = await tenant(u.institute_id, (q) => q(`SELECT c.*, ${SESSIONS_SQL('c')} AS sessions, (SELECT count(*)::int FROM enrolment e WHERE e.class_id=c.id AND e.active) AS n,
     COALESCE((SELECT json_agg(name) FROM (SELECT s.name FROM enrolment e JOIN student s ON s.id=e.student_id WHERE e.class_id=c.id AND e.active ORDER BY s.name LIMIT 4) x),'[]') AS names
-    FROM class c ORDER BY c.active DESC, c.name`));
+    FROM class c WHERE c.course_id IS NULL ORDER BY c.active DESC, c.name`));
   const total = rows.reduce((a, c) => a + (c.active ? c.n : 0), 0);
   return <><PageHead title={t('Classes')} sub={`${rows.filter((c) => c.active).length} ${t('active')} · ${total} ${t('enrolments')}`}>
+      <Link href="/courses" className="btn secondary"><Icon name="grad" />{t('Courses')}</Link>
       {can(u, 'classes.edit') && <Link href="/classes/new" className="btn"><Icon name="plus" />{t('Add class')}</Link>}</PageHead>
     <Notice sp={await searchParams} />
     {rows.length === 0 ? <Empty icon="book" title={t('No classes yet')} text={t('Create a class, then enrol students in it.')}>{can(u, 'classes.edit') && <Link href="/classes/new" className="btn"><Icon name="plus" />{t('Add class')}</Link>}</Empty> :

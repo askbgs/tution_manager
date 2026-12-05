@@ -1,10 +1,11 @@
 import type { Q } from './db';
 import { money } from './util';
+import { billPart } from './courses';
 import { PLANS, smsUnits, smsUsed, SMS_OVER } from './plans';
 import { summary, type Session } from './schedule';
 
-export type Kind = 'before' | 'overdue' | 'overdue7' | 'absent' | 'timetable' | 'timechange';
-type P = { student: string; cls: string; institute: string; amount?: number; date: string; time?: string; times: string };
+export type Kind = 'before' | 'overdue' | 'overdue7' | 'absent' | 'timetable' | 'timechange' | 'course';
+type P = { student: string; cls: string; institute: string; amount?: number; date: string; time?: string; times: string; plan: string };
 const at = (p: P) => (p.time ? ` (${p.time})` : '');
 const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
   en: {
@@ -14,6 +15,7 @@ const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
     absent: (p) => `${p.student} was absent from the ${p.cls} class${at(p)} on ${p.date}. - ${p.institute}`,
     timetable: (p) => `Class times for ${p.student}: ${p.cls}, ${p.times}. - ${p.institute}`,
     timechange: (p) => `Class time change: ${p.student}'s ${p.cls} class is now ${p.times}. - ${p.institute}`,
+    course: (p) => `${p.student} is enrolled in ${p.cls}, ${p.date}.${p.times ? ` Class times: ${p.times}.` : ''} Fees: ${p.plan}. - ${p.institute}`,
   },
   ta: {
     before: (p) => `நினைவூட்டல்: ${p.student} இன் ${p.cls} வகுப்புக் கட்டணம் ${money(p.amount!)}, ${p.date} அன்று செலுத்த வேண்டும். - ${p.institute}`,
@@ -22,27 +24,35 @@ const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
     absent: (p) => `${p.student} ${p.date} அன்று ${p.cls} வகுப்புக்கு${at(p)} வரவில்லை. - ${p.institute}`,
     timetable: (p) => `${p.student} இன் ${p.cls} வகுப்பு நேரங்கள்: ${p.times}. - ${p.institute}`,
     timechange: (p) => `நேர மாற்றம்: ${p.student} இன் ${p.cls} வகுப்பு இனி ${p.times}. - ${p.institute}`,
+    course: (p) => `${p.student} ${p.cls} பாடநெறியில் சேர்க்கப்பட்டார், ${p.date}.${p.times ? ` வகுப்பு நேரங்கள்: ${p.times}.` : ''} கட்டணம்: ${p.plan}. - ${p.institute}`,
   },
 };
 
 /** Queues one message. The unique dedupe key means repeat runs never create a second copy. */
-type Opts = { cls: string; date?: string; invoiceId?: number | null; amount?: number; time?: string; sessions?: Session[] };
-export async function queue(q: Q, studentId: number, kind: Kind, key: string, { cls, date = '', invoiceId = null, amount, time, sessions = [] }: Opts) {
+export type CoursePlan = { plan: 'monthly' | 'full'; reg: number; monthly: number; full: number; bills: number; dueDay: number };
+type Opts = { cls: string; date?: string; invoiceId?: number | null; amount?: number; time?: string; sessions?: Session[]; bill?: { kind: string; seq: number | null; of_months: number | null }; course?: CoursePlan };
+function planText(c: CoursePlan, lang: 'en' | 'ta') {
+  const reg = c.reg ? (lang === 'ta' ? `பதிவுக் கட்டணம் ${money(c.reg)}, ` : `registration ${money(c.reg)}, then `) : '';
+  if (c.plan === 'full') return reg + (lang === 'ta' ? `முழுப் பாடநெறிக் கட்டணம் ${money(c.full)}` : `full course fee ${money(c.full)}`);
+  return reg + (lang === 'ta' ? `மாதம் ${money(c.monthly)} × ${c.bills} மாதங்கள் (ஒவ்வொரு மாதமும் ${c.dueDay} ஆம் திகதி)` : `${money(c.monthly)} a month for ${c.bills} months (due on day ${c.dueDay} of each month)`);
+}
+export async function queue(q: Q, studentId: number, kind: Kind, key: string, { cls, date = '', invoiceId = null, amount, time, sessions = [], bill, course }: Opts) {
   const [s] = await q('SELECT s.*, i.name AS institute FROM student s JOIN institute i ON i.id=s.institute_id WHERE s.id=$1', [studentId]);
   if (!s || !s.active || !s.consent) return 0;
   let n = 0;
   for (const ch of (s.channels?.length ? s.channels : [s.channel]) as string[]) {
     // The main channel keeps the plain key (as before multi-channel); others get "@channel", so each is sent once.
-    n += await queueOne(q, s, ch, ch === s.channel ? key : `${key}@${ch}`, kind, { cls, date, invoiceId, amount, time, sessions });
+    n += await queueOne(q, s, ch, ch === s.channel ? key : `${key}@${ch}`, kind, { cls, date, invoiceId, amount, time, sessions, bill, course });
   }
   return n;
 }
-async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, { cls, date = '', invoiceId = null, amount, time, sessions = [] }: Opts) {
+async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, { cls: clsName, date = '', invoiceId = null, amount, time, sessions = [], bill, course }: Opts) {
   const to = channel === 'email' ? s.parent_email : s.parent_phone;
   if (!to) return 0;
   const times = summary(sessions, s.language);
   if ((kind === 'timetable' || kind === 'timechange') && !times) return 0;
-  let body = TEXT[s.language as 'en' | 'ta'][kind]({ student: s.name, cls, institute: s.institute, amount, date, time, times });
+  const part = bill ? billPart(bill, s.language) : '', cls = part ? `${clsName} (${part})` : clsName, plan = course ? planText(course, s.language) : '';
+  let body = TEXT[s.language as 'en' | 'ta'][kind]({ student: s.name, cls, institute: s.institute, amount, date, time, times, plan });
   // Typographic dashes and dots would make an English SMS Unicode (70 characters a unit instead of 160).
   if (channel === 'sms') body = body.replace(/[–—]/g, '-').replace(/ · /g, '; ');
   // WhatsApp Business templates take the variable parts separately, in this order.
@@ -55,6 +65,7 @@ async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, 
   }
   const params = kind === 'absent' ? [s.name, cls, time || '-', date, s.institute]
     : kind === 'timetable' || kind === 'timechange' ? [s.name, cls, times, s.institute]
+    : kind === 'course' ? [s.name, cls, date, times || '-', plan, s.institute]
     : [s.name, cls, money(amount!), date, s.institute];
   const r = await q(
     `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,sms_units,status,error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
@@ -66,12 +77,12 @@ async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, 
 
 export async function queueFeeReminders(q: Q, instituteId: number, day: string) {
   const due = await q(
-    `SELECT b.id, b.student_id, b.balance_cents, b.due_date, c.name AS cls,
+    `SELECT b.id, b.student_id, b.balance_cents, b.due_date, c.name AS cls, b.kind AS bill_kind, b.seq, b.of_months,
             CASE WHEN $2::date - b.due_date >= 7 THEN 'overdue7' WHEN $2::date > b.due_date THEN 'overdue' ELSE 'before' END AS kind
        FROM invoice_balance b JOIN class c ON c.id=b.class_id JOIN institute i ON i.id=b.institute_id
       WHERE b.institute_id=$1 AND b.balance_cents > 0 AND b.due_date - $2::date <= i.remind_before`, [instituteId, day]);
   let n = 0;
-  for (const d of due) n += await queue(q, d.student_id, d.kind, `fee:${d.id}:${d.kind}`, { cls: d.cls, date: d.due_date, invoiceId: d.id, amount: d.balance_cents });
+  for (const d of due) n += await queue(q, d.student_id, d.kind, `fee:${d.id}:${d.kind}`, { cls: d.cls, date: d.due_date, invoiceId: d.id, amount: d.balance_cents, bill: { kind: d.bill_kind, seq: d.seq, of_months: d.of_months } });
   // An earlier stage that was never sent is replaced by the later one.
   await q(`UPDATE message m SET status='cancelled', updated_at=now() WHERE m.institute_id=$1 AND m.status='queued' AND m.invoice_id IS NOT NULL
              AND EXISTS (SELECT 1 FROM message n WHERE n.invoice_id=m.invoice_id AND n.id<>m.id

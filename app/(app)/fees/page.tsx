@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { billLabel } from '@/lib/courses';
 import { can, requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
@@ -37,7 +38,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     <div className="flist">{shown.map((r) => {
       const late = r.balance_cents > 0 && r.due_date < today(), tone = r.balance_cents === 0 ? 'good' : late ? 'bad' : 'info';
       return <div key={r.id} className={`frow ${tone}`}>
-        <Link href={`/students/${r.student_id}`} className="who"><Avatar name={r.name} size={40} /><span><b>{r.name}</b><span className="chip">{r.cls}</span></span></Link>
+        <Link href={`/students/${r.student_id}`} className="who"><Avatar name={r.name} size={40} /><span><b>{r.name}</b><span className="chip">{r.cls}</span>{r.kind !== 'monthly' && <span className="chip kindchip">{billLabel(r, t)}</span>}</span></Link>
         <span className="fdue"><small>{t('Due')}</small>{r.due_date}{late && <span className="badge bad">{t('Overdue')}</span>}</span>
         <span className="fbal"><b>{money(r.balance_cents)}</b><small>{t('of')} {money(r.amount_cents)}</small><span className="progress"><i style={{ width: `${Math.round((100 * r.paid_cents) / r.amount_cents)}%` }} /></span></span>
         <span className="fpay">{r.balance_cents > 0 && !can(u, 'fees.collect') ? <span className="badge warn">{money(r.balance_cents)} {t('due')}</span> : r.balance_cents > 0 ? <form key={`${r.id}-${r.balance_cents}`} action={pay} className="payform"><input type="hidden" name="invoice_id" value={r.id} /><input type="hidden" name="month" value={month} /><input type="hidden" name="status" value={status === 'all' ? '' : status} />

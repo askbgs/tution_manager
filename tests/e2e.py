@@ -414,7 +414,7 @@ with sync_playwright() as p:
     sf.locator('[name=name]').fill('Teacher One'); sf.locator('[name=email]').fill('teacher@test.lk'); sf.locator('[name=password]').fill('staff-pass-1'); sf.locator('[name=role_id]').select_option(label='Teacher')
     check('Staff added' in submit(a, sf.get_by_role('button', name='Add staff')), 'owner adds a staff member with a role')
     tch = staff_login('teacher@test.lk'); mt = menu(tch)
-    check(mt == ['Dashboard', 'Students', 'Classes', 'Attendance'], f'a teacher only sees their menus: {mt}')
+    check(mt == ['Dashboard', 'Students', 'Classes', 'Courses', 'Attendance'], f'a teacher only sees their menus: {mt}')
     check('Teacher' in tch.inner_text('.suser') and 'Collected this month' not in tch.inner_text('main'), 'teacher sees their role name and no money totals')
     for path in ['/fees', '/reports', '/reminders', '/settings', '/team', '/billing', '/students/new', '/students/import', '/classes/new', '/expenses', '/profit', '/cash']:
         tch.goto(B + path); check(tch.url.split('?')[0].rstrip('/') == B and tch.locator('.note.err').count() == 1, f'teacher cannot open {path}')
@@ -483,7 +483,10 @@ with sync_playwright() as p:
     a.goto(B + '/expenses'); check('must be a photo' in add_exp(a, 'Electricity & water', '450', file={'name': 'x.png', 'mimeType': 'image/png', 'buffer': b'not really a picture'}), 'a bill file must really be a photo or PDF')
     a.goto(B + '/expenses'); check('Expense saved' in add_exp(a, 'Electricity & water', '450', 'CEB', file=PNG), 'owner records an expense with a bill photo')
     check('ok=' not in a.url and a.locator('.toast.ok').count() == 1, 'results show as a toast and leave the address clean')
-    a.locator('.toast .tclose').click(); a.wait_for_timeout(400); check('out' in a.locator('.toast').get_attribute('class'), 'a toast can be closed')
+    vis = lambda pg: pg.locator('.toast').first.evaluate("e => { const c = getComputedStyle(e); return c.opacity !== '0' && c.visibility !== 'hidden' }")
+    check(vis(a), 'the toast is on screen'); a.mouse.move(5, 700); a.wait_for_timeout(5200); check(not vis(a), 'a success toast closes by itself')
+    a.goto(B + '/expenses?err=Test%20error'); a.wait_for_timeout(500); check(vis(a), 'an error toast shows')
+    a.locator('.toast .tclose').click(); a.wait_for_timeout(500); check(not vis(a), 'a toast can be closed with ×')
     bill = a.locator('.explist a[href$="/bill"]').first.get_attribute('href'); r = a.request.get(B + bill)
     check(r.status == 200 and r.headers['content-type'] == 'image/png', f'the bill photo opens: {r.status}')
     last = (datetime.date.today().replace(day=1) - datetime.timedelta(days=1)); lm = last.strftime('%Y-%m')
@@ -521,6 +524,66 @@ with sync_playwright() as p:
     for path in ['/expenses', '/profit', '/cash']:
         a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')
     a.goto(B + '/expenses'); shot(a, 'm-expenses'); a.goto(B + '/profit'); shot(a, 'm-profit')
+
+    # ---- Courses: batches, registration fee, monthly or full payment ----
+    from zoneinfo import ZoneInfo
+    a.set_viewport_size({'width': 1280, 'height': 860})
+    now = datetime.datetime.now(ZoneInfo('Asia/Colombo')).date()
+    m2 = (now.replace(day=1) - datetime.timedelta(days=1)).replace(day=1); m2 = (m2 - datetime.timedelta(days=1)).replace(day=1)   # first day, two months ago
+    a.goto(B + '/courses'); check(a.locator('.empty').count() == 1, 'courses start empty')
+    cf = a.locator('form.sform'); cf.locator('[name=name]').fill('English Diploma'); cf.locator('[name=months]').select_option('6')
+    cf.locator('[name=reg_fee]').fill('2500'); cf.locator('[name=monthly]').fill('3000'); cf.locator('[name=full]').fill('16000')
+    check('Course added' in submit(a, cf.get_by_role('button', name='Add course')), 'owner adds a 6-month course')
+    course_url = a.url.split('?')[0]
+    def add_batch(name, start, seats=''):
+        a.goto(course_url); f = a.locator('form', has=a.locator('[name=starts_on]')).first
+        f.locator('[name=name]').fill(name); f.locator('[name=starts_on]').fill(start); f.locator('[name=seats]').fill(seats)
+        r = submit(a, f.get_by_role('button', name='Add batch')); return r, a.url.split('?')[0]
+    r, run_url = add_batch('Running batch', m2.isoformat(), '2'); check('Batch added' in r, 'owner adds a batch that started two months ago')
+    check('Month 3 of 6' in a.inner_text('.hero'), f'batch shows how far it has gone: {a.inner_text(".hero")[:120]}')
+    r, next_url = add_batch('Next batch', (now + datetime.timedelta(days=20)).isoformat()); check('Batch added' in r, 'owner adds an upcoming batch')
+    def enrol_c(url, idx, plan='monthly', missed=None, waive=False, discount='', note=''):
+        a.goto(url); f = a.locator('form', has=a.locator('[name=plan]'))
+        name = f.locator('[name=student_id] option').nth(idx).inner_text(); f.locator('[name=student_id]').select_option(index=idx)
+        f.locator(f'[name=plan][value={plan}]').check()
+        if missed: f.locator(f'[name=missed][value={missed}]').check()
+        if waive or discount or note: f.locator('.adjust summary').click()
+        if waive: f.locator('[name=waive_reg]').check()
+        if discount: f.locator('[name=discount]').fill(discount)
+        if note: f.locator('[name=note]').fill(note)
+        return name, submit(a, f.get_by_role('button', name='Enrol', exact=True))
+    s1, r = enrol_c(run_url, 1); check('5 bills created' in r, f'late joiner: registration + months 3 to 6 only: {r}')
+    check('14,500.00' in a.inner_text('.croster'), 'billed = 2,500 registration + 4 × 3,000')
+    s2, r = enrol_c(next_url, 1, 'full', waive=True); check('reason' in r, 'a waived fee needs a reason')
+    s2, r = enrol_c(next_url, 1, 'full', waive=True, note='Sibling'); check('1 bill created' in r, f'full upfront with waived registration is one bill: {r}')
+    check('16,000.00' in a.inner_text('.croster') and 'Sibling' in a.inner_text('.croster'), 'full price and the reason are shown')
+    s3, r = enrol_c(run_url, 1, missed='all', discount='10', note='Scholarship'); check('7 bills created' in r, f'charge all months: registration + 6 months: {r}')
+    check('18,700.00' in a.inner_text('.croster'), '10% off monthly fees: 2,500 + 6 × 2,700')
+    a.goto(run_url); check('The batch is full' in a.inner_text('main') and a.locator('form', has=a.locator('[name=plan]')).count() == 0, 'a full batch takes no more students')
+    # Payment spread over the oldest bills, one receipt each
+    row = a.locator('.croster li', has_text=s1); row.locator('summary', has_text='Record payment').click(); row.locator('[name=amount]').fill('4000')
+    r = submit(a, row.get_by_role('button', name='Save')); check('receipts' in r, f'one course payment covers several bills: {r}')
+    check('4,000.00' in a.locator('.croster li', has_text=s1).inner_text(), 'paid amount shows on the roster')
+    a.goto(B + '/fees'); check('Month 3 of 6' in a.inner_text('main') and 'Registration fee' in a.inner_text('main'), 'fees list labels course bills')
+    # Move and leave
+    a.goto(run_url); row = a.locator('.croster li', has_text=s3); row.locator('summary', has_text='Move batch').click(); row.locator('[name=to_class_id]').select_option(index=1)
+    r = submit(a, row.get_by_role('button', name='Move')); check('Moved to' in r and 'billed in the new batch' in r, f'student moves to the next batch: {r}')
+    check(s3 in a.inner_text('.croster') and 'Next batch' in a.inner_text('.hero'), 'the moved student is in the new batch')
+    a.goto(run_url); row = a.locator('.croster li', has_text=s1); row.locator('summary', has_text='Leave course').click()
+    r = submit(a, row.get_by_role('button', name='Confirm: leaves the course')); check('3 future bills cancelled' in r, f'leaving cancels future bills: {r}')
+    check(a.locator('.pastlist').count() == 1 and s1 in a.locator('.pastlist').text_content(), 'students who left are listed apart')
+    a.goto(B + '/students'); a.goto(a.locator('a', has_text=s2).first.get_attribute('href') and B + a.locator('a', has_text=s2).first.get_attribute('href'))
+    check('English Diploma' in a.inner_text('main') and 'Full payment' in a.inner_text('main'), 'the student profile shows the course')
+    a.goto(B + '/'); check('Upcoming batches' in a.inner_text('main') and 'English Diploma' in a.inner_text('main'), 'dashboard shows the upcoming batch')
+    a.goto(B + '/classes'); check('Running batch' not in a.inner_text('main'), 'course batches stay off the Classes list')
+    a.goto(run_url); a.locator('details', has_text='Batch settings').locator('summary').first.click()
+    r = submit(a, a.get_by_role('button', name='Complete batch')); check('Batch completed' in r and 'Completed' in a.inner_text('.hero'), f'owner completes a batch: {r}')
+    a.goto(B + '/courses'); check(a.locator('.coursecard').count() == 1, 'course card'); shot(a, 'courses')
+    a.goto(next_url); shot(a, 'batch')
+    a.set_viewport_size({'width': 390, 'height': 820})
+    for path in ['/courses', course_url.replace(B, ''), next_url.replace(B, '')]:
+        a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')
+    shot(a, 'm-batch')
     for pg in (tch, mg): pg.context.close()
     if was_lang: a.context.add_cookies([{'name': 'lang', 'value': was_lang[0], 'url': B}])
     ad.goto(B + '/admin/clients?q=Other'); ad.locator('.prow').first.click(); ad.wait_for_selector('.hero')

@@ -21,6 +21,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       (SELECT COALESCE(sum(amount_cents),0) FROM expense WHERE NOT voided AND spent_on >= $1::date AND spent_on < $2::date)::bigint AS spent`, [`${year}-01-01`, to]))[0],
     byClass: await q(`SELECT c.name, sum(p.amount_cents)::bigint AS total FROM payment p JOIN invoice i ON i.id=p.invoice_id JOIN class c ON c.id=i.class_id
       WHERE NOT p.voided AND p.paid_on >= $1::date AND p.paid_on < $2::date GROUP BY c.name ORDER BY total DESC`, [from, to]),
+    byKind: await q(`SELECT CASE WHEN i.kind='registration' THEN 'Registration fees' WHEN i.kind='monthly' THEN 'Monthly class fees' ELSE 'Course fees' END AS name, sum(p.amount_cents)::bigint AS total
+      FROM payment p JOIN invoice i ON i.id=p.invoice_id WHERE NOT p.voided AND p.paid_on >= $1::date AND p.paid_on < $2::date GROUP BY 1 ORDER BY total DESC`, [from, to]),
     byCat: await q(`SELECT c.name, sum(e.amount_cents)::bigint AS total FROM expense e JOIN expense_category c ON c.id=e.category_id
       WHERE NOT e.voided AND e.spent_on >= $1::date AND e.spent_on < $2::date GROUP BY c.name ORDER BY total DESC`, [from, to]),
     owed: (await q(`SELECT COALESCE(sum(balance_cents),0)::bigint AS s FROM invoice_balance WHERE balance_cents > 0 AND period >= $1::date AND period < $2::date`, [from, to]))[0].s,
@@ -51,6 +53,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       })}</div></section>
     <div className="two-col">
       <section className="card"><div className="card-head"><h2>{t('Income')}</h2><span className="muted small">{t('by class')}</span></div>
+        {d.byKind.length > 1 && <div className="kindsplit">{d.byKind.map((r) => <span key={r.name} className="chip">{t(r.name)}: <b>{money(r.total)}</b></span>)}</div>}
         {d.byClass.length === 0 ? <p className="muted">{t('Nothing here yet.')}</p> : <ul className="bars">{d.byClass.map((r) => <li key={r.name}><div className="bl"><span>{r.name}</span><b>{money(r.total)}</b></div><span className="hbar"><i style={{ width: `${(100 * Number(r.total)) / mx(d.byClass)}%` }} /></span></li>)}</ul>}</section>
       <section className="card"><div className="card-head"><h2>{t('Expenses')}</h2><span className="muted small">{t('by category')}</span></div>
         {d.byCat.length === 0 ? <p className="muted">{t('No expenses this month yet.')}</p> : <ul className="bars">{d.byCat.map((r) => <li key={r.name}><div className="bl"><span>{r.name}</span><b>{money(r.total)}</b></div><span className="hbar bad"><i style={{ width: `${(100 * Number(r.total)) / mx(d.byCat)}%` }} /></span></li>)}</ul>}</section>
