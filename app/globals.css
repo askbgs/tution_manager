@@ -641,3 +641,10 @@ textarea{font:inherit;color:var(--ink);padding:10px 12px;border:1px solid var(--
 .logoin-ctl{display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 @media (prefers-color-scheme:dark){.seal{mix-blend-mode:normal;opacity:.35}.seal.paid{color:#4ade80}.seal.part{color:#fb923c}.seal.void{color:#f87171}}
 @media print{.seal{opacity:.45;-webkit-print-color-adjust:exact;print-color-adjust:exact}.rleft,.rtotal{-webkit-print-color-adjust:exact;print-color-adjust:exact}.receipt::before{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+/* activation */
+.otp{font-size:30px!important;letter-spacing:.45em;text-align:center;font-variant-numeric:tabular-nums;font-weight:700;padding:12px!important}
+.resend{display:flex;justify-content:center;align-items:center;gap:8px;margin-top:14px}
+.resend .linkbtn:disabled{opacity:.5;cursor:not-allowed;text-decoration:none}
+.switch .linkbtn{font-size:inherit}
+.fixcontact{margin-top:18px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}.fixcontact summary{cursor:pointer;font-weight:600;font-size:14px}.fixcontact form{margin-top:12px}

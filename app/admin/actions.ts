@@ -60,6 +60,18 @@ export async function adminSuspend(f: FormData) {
     return r.suspended ? 'Account paused. The client sees a "contact support" screen.' : 'Account resumed';
   }, opts);
 }
+export async function adminActivateAccount(f: FormData) {
+  const a = await requireAdmin(), id = Number(str(f, 'id'));
+  await done(`/admin/clients/${id}`, async () => {
+    const r = await system(async (q) => {
+      const r = await q('UPDATE institute SET activated_at=now() WHERE id=$1 AND activated_at IS NULL RETURNING id', [idOf(f)]);
+      if (r.length) { await q('DELETE FROM activation_code WHERE institute_id=$1', [id]); await log(q, a.id, id, 'Account activated by admin', str(f, 'reason').slice(0, 200)); }
+      return r;
+    });
+    if (!r.length) throw new UserError('This account is already active');
+    return 'Account activated. The client can use the app now.';
+  }, opts);
+}
 export async function adminNote(f: FormData) {
   const a = await requireAdmin(), id = Number(str(f, 'id'));
   await done(`/admin/clients/${id}`, async () => {
@@ -117,10 +129,12 @@ export async function adminSaveSettings(f: FormData) {
   await done('/admin/settings', async () => {
     const v: Record<string, string> = {};
     for (const k of Object.keys(DEFAULTS)) v[k] = str(f, k).slice(0, 2000);
+    v.activation_channels = f.getAll('activation_channels').map(String).filter((c) => ['email', 'sms', 'whatsapp'].includes(c)).join(',');
+    if (!v.activation_channels) throw new UserError('Choose at least one way to send activation codes');
     if (!['open', 'invite', 'closed'].includes(v.signup_mode)) throw new UserError('Choose a sign-up mode');
     if (v.signup_mode === 'invite' && v.invite_code.length < 4) throw new UserError('Invite code needs at least 4 characters');
     const d = Number(v.trial_days); if (!Number.isInteger(d) || d < 1 || d > 60) throw new UserError('Trial length must be 1 to 60 days');
-    for (const k of ['n8n_url', 'online_payment_url', 'slip_upload_url', 'n8n_notify_url']) if (v[k] && !/^https?:\/\//.test(v[k])) throw new UserError('Links must start with https://');
+    for (const k of ['n8n_url', 'online_payment_url', 'slip_upload_url', 'n8n_notify_url', 'n8n_activation_url']) if (v[k] && !/^https?:\/\//.test(v[k])) throw new UserError('Links must start with https://');
     await system(async (q) => {
       for (const [k, val] of Object.entries(v)) await q('INSERT INTO platform_setting (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value, updated_at=now()', [k, val]);
       await log(q, a.id, null, 'Settings saved');

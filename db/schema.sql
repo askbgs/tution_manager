@@ -170,3 +170,18 @@ DO $$ BEGIN
     ALTER TABLE student ADD CONSTRAINT student_channels_ok CHECK (cardinality(channels) >= 1 AND channels <@ ARRAY['whatsapp','sms','email']::text[]);
   END IF;
 END $$;
+
+-- Account activation: a new institute must enter the code sent to its email / phone before using the app.
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'institute' AND column_name = 'activated_at') THEN
+    ALTER TABLE institute ADD COLUMN activated_at timestamptz;
+    UPDATE institute SET activated_at = created_at;   -- institutes that existed before activation codes count as activated
+  END IF;
+END $$;
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS mobile text;
+CREATE TABLE IF NOT EXISTS activation_code (
+  institute_id int PRIMARY KEY REFERENCES institute ON DELETE CASCADE,
+  code_hash text NOT NULL, expires_at timestamptz NOT NULL, attempts int NOT NULL DEFAULT 0,
+  last_sent_at timestamptz NOT NULL DEFAULT now(), window_start timestamptz NOT NULL DEFAULT now(), sends_in_window int NOT NULL DEFAULT 1,
+  sent_via text);
+REVOKE ALL ON activation_code FROM tcm_app;

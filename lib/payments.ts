@@ -45,8 +45,8 @@ export function decisionMessage(r: Req, approved: boolean, until: string | null,
 /** Sends a message to a client through the n8n "notify" webhook (email and/or WhatsApp). */
 export async function notifyClient(cfg: Settings, m: { email?: string | null; phone?: string | null; channels: string[]; subject: string; text: string; code: string }) {
   if (!cfg.n8n_notify_url) throw new UserError('Add the n8n notification webhook in Settings first, or send the message yourself with the WhatsApp or copy buttons and click "Mark as sent".');
-  const channels = m.channels.filter((c) => (c === 'email' && m.email) || (c === 'whatsapp' && m.phone));
-  if (!channels.length) throw new UserError('Choose email or WhatsApp, and make sure the address or phone number is filled in');
+  const channels = m.channels.filter((c) => (c === 'email' && m.email) || ((c === 'whatsapp' || c === 'sms') && m.phone));
+  if (!channels.length) throw new UserError('Choose email, WhatsApp or SMS, and make sure the address or phone number is filled in');
   let r: Response;
   try {
     r = await fetch(cfg.n8n_notify_url, { method: 'POST', signal: AbortSignal.timeout(15000),

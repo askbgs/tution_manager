@@ -93,6 +93,27 @@ Manage clients from a shell with `DATABASE_URL` set:
 
 Optional: set `BILLING_NOTE` to your own payment instructions (bank details, WhatsApp number).
 
+## Sign-up and activation
+Sign-up checks the details before creating anything:
+- **Institute name:** 3 to 80 characters, letters in any script plus digits and `. , & ' ( ) - /`; no website addresses. The same name in the same district can't be registered twice.
+- **Email:** a valid address, with common typos caught (e.g. `gmial.com` asks "did you mean gmail.com?"); each email registers once.
+- **Mobile number:** a Sri Lankan mobile (07X XXX XXXX), needed for the SMS code. It is also saved as the institute's contact number.
+
+What was typed is kept for 5 minutes after an error (never the password).
+
+After sign-up the app sends a **6-digit activation code** to the n8n workflow **Tuition Manager - activation codes** (webhook `/webhook/tcm-activation`, same `Authorization: Bearer <AUTOMATION_KEY>` key as the other workflows). It sends the code by the channels chosen in admin **Settings** (default email and SMS):
+- **Email:** formatted, from the SMTP account.
+- **SMS:** through Notify.lk; set `notifyUserId` and `smsSenderId` in the workflow's Config node.
+- **WhatsApp:** through Evolution.
+
+Put the workflow's Production URL in admin **Settings > Activation code webhook (n8n)**; if that is empty, the general notification webhook is used. `N8N_ACTIVATION_URL` (optional) sets it from the environment. Until the code is entered, every page and action redirects to `/activate`.
+- **Expiry and tries:** a code expires after 15 minutes. After 5 wrong tries a new code is needed.
+- **New codes:** at most one every 60 seconds and 5 an hour (the button counts down).
+- **Wrong details:** a mistyped email or mobile can be corrected on the activation page.
+- **Storage:** only an HMAC of the code is stored.
+- **Admin:** **Clients > Not activated** lists waiting accounts; **Activate now** activates by hand (logged).
+- **Existing institutes** are treated as already activated.
+
 ## Receipts and branding
 In **Settings > Institute** the owner can upload a logo (PNG, JPG or WebP, up to 300 KB; checked by its content, stored in the database), and set a tagline, contact number and address. Receipts show them at the top and carry a round seal in the centre: **PAID** when that month's fee is fully paid by this payment, **PART PAID** with the balance due when some is still owed, **VOID** for a voided payment. The seal prints too.
 

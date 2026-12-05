@@ -4,7 +4,7 @@ import { system, tenant } from '@/lib/db';
 import { addDays, PAID, PLANS, usage } from '@/lib/plans';
 import { getSettings } from '@/lib/settings';
 import { money, today } from '@/lib/util';
-import { adminActivate, adminNote, adminResetPassword, adminSuspend, adminTrial } from '../../../actions';
+import { adminActivate, adminNote, adminResetPassword, adminActivateAccount, adminSuspend, adminTrial } from '../../../actions';
 import { ResetPassword } from '../../../reset-password';
 import { Icon } from '../../../../icons';
 import { Field, Kpi, Notice, type SP } from '../../../../ui';
@@ -30,7 +30,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <Link href="/admin/clients" className="backlink"><Icon name="back" />Clients</Link>
     <Notice sp={await searchParams} />
     <section className="hero card"><div className="hero-main"><span className="ctile xl" style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}><Icon name="building" /></span>
-      <div className="hero-txt"><div className="row"><h1>{d.i.name}</h1><span className={`badge ${tone}`}>{label}</span>{s.requested && <span className="badge warn">Wants {PLANS[s.requested].name}</span>}</div>
+      <div className="hero-txt"><div className="row"><h1>{d.i.name}</h1><span className={`badge ${tone}`}>{label}</span>{s.requested && <span className="badge warn">Wants {PLANS[s.requested].name}</span>}{!d.i.activated_at && <span className="badge bad">Not activated</span>}</div>
         <p className="muted">{d.i.district} · joined {day(d.i.created_at)} · {owner ? `${owner.name}, ${owner.email}` : 'no owner'}{d.i.phone ? ` · ${d.i.phone}` : ''}</p></div></div>
       <div className="hero-actions">{owner && <a className="btn secondary" href={`mailto:${owner.email}`}><Icon name="mail" />Email owner</a>}{cfg.n8n_url && <a className="btn secondary" href={cfg.n8n_url} target="_blank" rel="noopener noreferrer"><Icon name="send" />n8n</a>}</div></section>
     <div className="kpis">
@@ -52,6 +52,10 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       <div>
         <section className="card"><div className="card-head"><h2>Trial</h2></div>
           <form action={adminTrial} className="row"><input type="hidden" name="id" value={id} /><Field label={s.trial ? 'Trial ends on' : 'Move back to a trial ending on'}><input type="date" name="trial_ends" defaultValue={s.trial ? d.i.trial_ends : addDays(today(), 14)} required /></Field><button className="secondary">Save trial date</button></form></section>
+        {!d.i.activated_at && <section className="card"><div className="card-head"><h2>Waiting for activation</h2></div>
+          <p className="muted small">The owner signed up{d.i.mobile ? ` with mobile ${d.i.mobile}` : ''} but has not entered the activation code yet. If the code did not reach them, you can activate the account yourself after checking who they are.</p>
+          <form action={adminActivateAccount} className="row"><input type="hidden" name="id" value={id} /><input name="reason" placeholder="How you checked (kept in the log)" maxLength={200} style={{ flex: 1 }} />
+            <button>Activate now</button></form></section>}
         <section className="card"><div className="card-head"><h2>{d.i.suspended ? 'Account is paused' : 'Pause account'}</h2></div>
           <p className="muted small">{d.i.suspended ? 'The client sees a "contact support" screen and no messages are sent. Their data is kept.' : 'Locks the app for this client (for example unpaid or abuse) without deleting anything.'}</p>
           <form action={adminSuspend} className="row"><input type="hidden" name="id" value={id} />{!d.i.suspended && <input name="reason" placeholder="Reason (kept in the log)" maxLength={200} style={{ flex: 1 }} />}

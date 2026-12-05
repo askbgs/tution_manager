@@ -28,10 +28,21 @@ OVERFLOW = '[...document.querySelectorAll("main *")].filter(e => !e.closest(".se
 
 with sync_playwright() as p:
     br = p.chromium.launch()
-    def signup(inst, mail):
+    def code_for(mail):
+        for _ in range(50):
+            m = [h for h in HOOK if 'activation code' in h.get('subject', '') and h.get('email') == mail]
+            if m: return re.search(r'\b(\d{6})\b', m[-1]['text']).group(1), m[-1]
+            import time; time.sleep(0.1)
+        raise AssertionError('no activation code sent to ' + mail)
+    def activate(pg, mail):
+        pg.wait_for_url('**/activate**'); code, _ = code_for(mail)
+        pg.fill('[name=code]', code); pg.get_by_role('button', name='Activate', exact=True).click(); pg.wait_for_url(B + '/?ok=*')
+    def signup(inst, mail, act=True):
         pg = br.new_context(viewport={'width': 1280, 'height': 860}).new_page()
-        pg.goto(B + '/signup'); pg.fill('[name=institute]', inst); pg.fill('[name=name]', 'Owner'); pg.fill('[name=email]', mail); pg.fill('[name=password]', 'secret-pass-1')
-        pg.click('main button'); pg.wait_for_url(B + '/'); return pg
+        pg.goto(B + '/signup'); pg.fill('[name=institute]', inst); pg.fill('[name=name]', 'Owner'); pg.fill('[name=email]', mail); pg.fill('[name=mobile]', '077 123 4567'); pg.fill('[name=password]', 'secret-pass-1')
+        pg.click('main form button'); pg.wait_for_url('**/activate**')
+        if act: activate(pg, mail)
+        return pg
     def submit(pg, locator):
         with pg.expect_response(lambda r: r.request.method == 'POST'): locator.click()
         pg.wait_for_load_state('networkidle'); pg.wait_for_timeout(200)
@@ -40,7 +51,42 @@ with sync_playwright() as p:
     def shot(pg, name, full=True): pg.screenshot(path=f'{SHOTS}/{name}.png', full_page=full)
 
     lp = br.new_page(viewport={'width': 1280, 'height': 800}); lp.goto(B + '/login'); lp.wait_for_timeout(2500); shot(lp, 'login', False); lp.close()
-    a = signup('Trinco Science Academy', 'a@test.lk')
+    # Sign-up checks
+    v = br.new_page(viewport={'width': 1280, 'height': 860})
+    def try_signup(inst='Trinco Science Academy', mail='a@test.lk', mob='077 123 4567', name='Owner'):
+        v.goto(B + '/signup'); v.fill('[name=institute]', inst); v.fill('[name=name]', name); v.fill('[name=email]', mail); v.fill('[name=mobile]', mob); v.fill('[name=password]', 'secret-pass-1')
+        v.evaluate("document.querySelectorAll('form [minlength],form [pattern]').forEach(e => { e.removeAttribute('minlength'); e.removeAttribute('pattern') })")
+        v.click('main form button'); v.wait_for_selector('.note.err'); return v.inner_text('.note.err')
+    check('at least 3 characters' in try_signup(inst='X'), 'institute name too short is refused')
+    check('not a website address' in try_signup(inst='Best Classes www.spam.com'), 'institute name with a website is refused')
+    check('must contain letters' in try_signup(inst='12345'), 'institute name without letters is refused')
+    check('did you mean a@gmail.com' in try_signup(mail='a@gmial.com'), 'common email typo is caught')
+    check('valid email' in try_signup(mail='a@test'), 'bad email is refused')
+    check('mobile number' in try_signup(mob='026 222 1234'), 'a landline is refused for the activation SMS')
+    check(v.input_value('[name=institute]') == 'Trinco Science Academy' and v.input_value('[name=mobile]') == '026 222 1234' and v.input_value('[name=password]') == '', 'typed details are kept after an error (not the password)')
+    v.close()
+    a = signup('Trinco Science Academy', 'a@test.lk', act=False)
+    code, sent = code_for('a@test.lk')
+    check(sent['channels'] == ['email', 'sms'] and sent['phone'] == '94771234567' and sent['auth'] == 'Bearer ' + KEY, f"activation code sent by email and SMS through n8n: {sent['channels']}")
+    check(sent['kind'] == 'activation' and sent['code'] == code and sent['institute'] == 'Trinco Science Academy' and sent['owner'] == 'Owner' and sent['minutes'] == 15, 'the activation workflow gets the code, institute and owner for its email')
+    check('a•••••@test.lk' in a.inner_text('main') and '+94 77 ••• 4567' in a.inner_text('main'), 'activation page shows where the code went (masked)')
+    a.goto(B + '/students'); check('/activate' in a.url, 'the app is locked until the account is activated')
+    a.fill('[name=code]', '000000' if code != '000000' else '111111')
+    with a.expect_navigation(): a.get_by_role('button', name='Activate', exact=True).click()
+    a.wait_for_selector('.note.err')
+    check('4 tries left' in a.inner_text('.note.err'), 'a wrong code is refused and counted')
+    check(a.locator('form.resend button[disabled]').count() == 1 and re.search(r'\(\d+s\)', a.inner_text('form.resend')), 'the resend button counts down before a new code can be sent')
+    a.evaluate("document.querySelector('form.resend button').disabled = false")
+    with a.expect_navigation(): a.locator('form.resend button').click()
+    a.wait_for_selector('.note.err')
+    check('Please wait' in a.inner_text('.note.err'), 'the server also refuses a new code straight away')
+    a.fill('[name=code]', code[:3] + ' ' + code[3:]); a.get_by_role('button', name='Activate', exact=True).click(); a.wait_for_url(B + '/?ok=*')
+    check('Your account is active' in a.inner_text('.note'), 'the right code activates the account')
+    a.goto(B + '/activate'); check(a.url.rstrip('/') == B, 'activation page is skipped once active')
+    dup = br.new_page(); dup.goto(B + '/signup'); dup.fill('[name=institute]', 'Another Academy'); dup.fill('[name=name]', 'Xavier'); dup.fill('[name=email]', 'A@Test.lk'); dup.fill('[name=mobile]', '0771234567'); dup.fill('[name=password]', 'secret-pass-1')
+    dup.click('main form button'); dup.wait_for_selector('.note.err'); check('already registered' in dup.inner_text('.note.err'), 'an email can only register once')
+    dup.goto(B + '/signup'); dup.fill('[name=institute]', 'trinco  science academy'); dup.fill('[name=name]', 'Xavier'); dup.fill('[name=email]', 'z@test.lk'); dup.fill('[name=mobile]', '0771234567'); dup.fill('[name=password]', 'secret-pass-1')
+    dup.click('main form button'); dup.wait_for_selector('.note.err'); check('already registered in Trincomalee' in dup.inner_text('.note.err'), 'the same institute name in the same district is refused'); dup.close()
     check('Trinco Science Academy' in a.inner_text('.shell'), 'sign up and sign in')
     check('14 days left' in a.inner_text('.planbar'), 'new sign-up gets a 14-day trial')
 
@@ -73,7 +119,9 @@ with sync_playwright() as p:
     a.goto(B + '/classes/new'); a.fill('[name=name]', 'No Times Class'); a.fill('[name=fee]', '100')
     check(submit(a, a.get_by_role('button', name='Add class')) == 'Saved' and 'No schedule' in a.inner_text('.hero'), 'class times are optional')
     a.goto(B + '/attendance'); first = a.locator('.classpick a').first.inner_text()
-    check('O/L Maths' in first and 'Today' in first and '4.00 PM' in first, "today's classes come first with their time")
+    items = a.locator('.classpick a').all_inner_texts(); om = [x for x in items if 'O/L Maths' in x][0]
+    todays = [i for i, x in enumerate(items) if 'Today' in x]
+    check('Today' in first and 'Today' in om and '4.00 PM' in om and todays == list(range(len(todays))), "today's classes come first with their time")
     a.goto(B + '/classes'); a.locator('.ccard', has_text='No Times Class').click(); a.wait_for_selector('.hero'); a.get_by_role('link', name='Edit').click(); a.wait_for_url('**/edit')
     a.locator('.sform [name=active]').uncheck(); submit(a, a.get_by_role('button', name='Save changes'))
     a.goto(B + '/classes/new'); a.fill('[name=name]', 'x'); a.fill('[name=fee]', 'abc')
@@ -149,7 +197,7 @@ with sync_playwright() as p:
     a.goto(B + '/fees'); submit(a, row('Kavin').get_by_role('button', name='Pay'))
     msgs = api('pending')[1]['messages']
     check(any(m['kind'] == 'absent' and m['recipient'] == '+94771234567' and len(m['params']) == 5 for m in msgs), 'absence alert with normalised phone')
-    ab = [m for m in msgs if m['kind'] == 'absent'][0]; check(ab['params'][2] == '2.00 PM – 3.00 PM' and '(2.00 PM – 3.00 PM)' in ab['body'], f"absence alert includes the class time: {ab['body']}")
+    ab = [m for m in msgs if m['kind'] == 'absent'][0]; check('2.00 PM – 3.00 PM' in ab['params'][2] and '2.00 PM – 3.00 PM)' in ab['body'], f"absence alert includes the class time: {ab['body']}")
     fee = [m for m in msgs if m['kind'] != 'absent']
     check(len(fee) == 1 and 'Nimal' in fee[0]['body'] and '1,500.50' in fee[0]['body'] and len(fee[0]['params']) == 5, 'paid fee not chased; unpaid balance in reminder')
     check(not any('No Consent' in m['body'] for m in msgs), 'no message without consent')
@@ -274,8 +322,19 @@ with sync_playwright() as p:
         ctx = br.new_context(extra_http_headers={'X-Forwarded-For': f'1.1.1.{i}, 10.0.0.5'}); lg = ctx.new_page(); lg.goto(B + '/login')
         lg.fill('[name=email]', 'b@test.lk'); lg.fill('[name=password]', 'wrong-pass-9'); lg.click('main form button'); lg.wait_for_selector('.note.err'); last = lg.inner_text('.note.err'); ctx.close()
     check('Too many attempts' in last, 'faked forwarding addresses do not bypass the login limit')
-    signup('Third Institute', 'c@test.lk')
-    sp = br.new_page(); sp.goto(B + '/signup'); sp.fill('[name=institute]', 'Fourth'); sp.fill('[name=name]', 'X'); sp.fill('[name=email]', 'd@test.lk'); sp.fill('[name=password]', 'secret-pass-1')
+    tp = signup('Third Institute', 'c@test.lk', act=False)
+    tp.locator('.fixcontact summary').click(); tp.fill('.fixcontact [name=mobile]', '075 987 6543')
+    with tp.expect_navigation(): tp.get_by_role('button', name='Save and send a new code').click()
+    tp.wait_for_selector('.note')
+    check('Details updated' in tp.inner_text('.note') and code_for('c@test.lk')[1]['phone'] == '94759876543', 'a mistyped mobile can be fixed and a new code goes there')
+    for i in range(5):
+        tp.fill('[name=code]', '99999' + str(i))
+        with tp.expect_navigation(): tp.get_by_role('button', name='Activate', exact=True).click()
+    good = code_for('c@test.lk')[0]; tp.fill('[name=code]', good)
+    with tp.expect_navigation(): tp.get_by_role('button', name='Activate', exact=True).click()
+    tp.wait_for_selector('.note.err')
+    check('Too many wrong codes' in tp.inner_text('.note.err'), 'after 5 wrong codes even the right code needs a new one')
+    sp = br.new_page(); sp.goto(B + '/signup'); sp.fill('[name=institute]', 'Fourth Academy'); sp.fill('[name=name]', 'Xavier'); sp.fill('[name=email]', 'd@test.lk'); sp.fill('[name=mobile]', '0771234567'); sp.fill('[name=password]', 'secret-pass-1')
     sp.click('main button'); sp.wait_for_selector('.note.err'); check('Too many new accounts' in sp.inner_text('.note.err'), 'repeated free-trial sign-ups are limited'); sp.close()
     bp.goto(B + '/billing'); check('Active until' in bp.inner_text('.planhero') and 'Teacher' in bp.inner_text('.planhero'), 'billing shows the paid plan')
     a.goto(B + '/'); shot(a, 'dashboard', False); check('3,500.50' in a.inner_text('main'), 'dashboard totals')
@@ -309,6 +368,10 @@ with sync_playwright() as p:
     ad.goto(B + '/students'); check('/login' in ad.url and '/admin' not in ad.url, 'an admin login cannot open a client app')
     ad.goto(B + '/admin'); k = ad.inner_text('.kpis')
     check('Clients\n3' in k and 'LKR 2,500.00' in k and 'Plan requests\n1' in k, 'dashboard counts clients, revenue and requests'); shot(ad, 'admin-dashboard', False)
+    ad.goto(B + '/admin/clients?f=pending'); check(ad.locator('.prow').count() == 1 and 'Third Institute' in ad.inner_text('.plist') and 'Not activated' in ad.inner_text('.plist'), 'admin sees accounts waiting for activation')
+    ad.locator('.prow').first.click(); ad.wait_for_selector('.hero'); ad.fill('form:has-text("Activate now") [name=reason]', 'Called the owner on 075 987 6543')
+    check('Account activated' in submit(ad, ad.get_by_role('button', name='Activate now')), 'admin can activate an account by hand')
+    tp.goto(B + '/'); check(tp.url.rstrip('/') == B and 'Third Institute' in tp.inner_text('.shell'), 'the client can use the app after admin activation'); tp.context.close()
     ad.goto(B + '/admin/clients?f=requested'); check(ad.locator('.prow').count() == 1 and 'Trinco Science Academy' in ad.inner_text('.plist'), 'client filter: plan requests')
     shot(ad, 'admin-clients', False)
     ad.locator('.prow').first.click(); ad.wait_for_selector('.hero'); cl = ad.url
@@ -332,10 +395,10 @@ with sync_playwright() as p:
     check(submit(ad, ad.get_by_role('button', name='Save settings')) == 'Settings saved', 'platform settings saved'); shot(ad, 'admin-settings')
     a.goto(B + '/'); check('Maintenance on Sunday' in a.inner_text('.announce'), 'announcement appears in every client app')
     sg = br.new_context(extra_http_headers={'X-Forwarded-For': 'x, 7.7.7.7'}).new_page(); sg.goto(B + '/signup')
-    sg.fill('[name=institute]', 'Invited Academy'); sg.fill('[name=name]', 'Inv'); sg.fill('[name=email]', 'inv@test.lk'); sg.fill('[name=password]', 'secret-pass-1'); sg.fill('[name=invite]', 'WRONG')
+    sg.fill('[name=institute]', 'Invited Academy'); sg.fill('[name=name]', 'Inv'); sg.fill('[name=email]', 'inv@test.lk'); sg.fill('[name=mobile]', '0771112222'); sg.fill('[name=password]', 'secret-pass-1'); sg.fill('[name=invite]', 'WRONG')
     sg.click('main form button'); sg.wait_for_selector('.note.err'); check('invite code' in sg.inner_text('.note.err'), 'invite-only sign-up refuses a wrong code')
-    sg.fill('[name=institute]', 'Invited Academy'); sg.fill('[name=name]', 'Inv'); sg.fill('[name=email]', 'inv@test.lk'); sg.fill('[name=password]', 'secret-pass-1'); sg.fill('[name=invite]', 'pilot2027')
-    sg.click('main form button'); sg.wait_for_url(B + '/'); check('21 days left' in sg.inner_text('.planbar:not(.announce)'), 'invite code works and the trial length setting applies'); sg.context.close()
+    sg.fill('[name=institute]', 'Invited Academy'); sg.fill('[name=name]', 'Inv'); sg.fill('[name=email]', 'inv@test.lk'); sg.fill('[name=mobile]', '0771112222'); sg.fill('[name=password]', 'secret-pass-1'); sg.fill('[name=invite]', 'pilot2027')
+    sg.click('main form button'); activate(sg, 'inv@test.lk'); check('21 days left' in sg.inner_text('.planbar:not(.announce)'), 'invite code works and the trial length setting applies'); sg.context.close()
     ad.goto(B + '/admin/settings'); ad.fill('form:has-text("Add admin") [name=name]', 'Helper Admin'); ad.fill('form:has-text("Add admin") [name=email]', 'helper@platform.lk'); ad.fill('form:has-text("Add admin") [name=password]', 'helper-pass-123')
     check(submit(ad, ad.get_by_role('button', name='Add admin')) == 'Admin added', 'admin can add another admin')
     check(submit(ad, ad.locator('.roster li', has_text='helper@platform.lk').get_by_role('button', name='Disable')) == 'Saved', 'admin can disable another admin')

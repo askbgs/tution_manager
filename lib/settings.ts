@@ -11,7 +11,9 @@ export const DEFAULTS = {
   bank_details: '',             // shown on the pay page and in payment messages
   online_payment_url: '',
   slip_upload_url: '',          // n8n form for uploading the slip; ?code=<request code> is added
-  n8n_notify_url: '',           // n8n webhook that emails / WhatsApps clients
+  n8n_notify_url: '',           // n8n webhook that emails / WhatsApps / texts clients
+  activation_channels: 'email,sms', // how new sign-ups get their activation code
+  n8n_activation_url: '',       // n8n webhook that sends activation codes (falls back to n8n_notify_url)
 };
 export type Settings = typeof DEFAULTS;
 export async function getSettings(): Promise<Settings> {
@@ -19,5 +21,7 @@ export async function getSettings(): Promise<Settings> {
   const out = { ...DEFAULTS };
   for (const r of rows) if (r.key in out) (out as Record<string, string>)[r.key] = r.value;
   if (!out.billing_note && process.env.BILLING_NOTE) out.billing_note = process.env.BILLING_NOTE;
+  if (!out.n8n_notify_url && process.env.N8N_NOTIFY_URL) out.n8n_notify_url = process.env.N8N_NOTIFY_URL;
+  if (!out.n8n_activation_url && process.env.N8N_ACTIVATION_URL) out.n8n_activation_url = process.env.N8N_ACTIVATION_URL;
   return out;
 }

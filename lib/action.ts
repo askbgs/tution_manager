@@ -15,6 +15,7 @@ export type Done = string | void | { to: string; msg: string };
 /** Errors return to `path` (the form); success may send the user somewhere else. */
 export async function assertActive() {
   const u = await currentUser();
+  if (u && !u.activated) throw new UserError('Activate your account first with the code we sent you.');
   if (u && !(await tenant(u.institute_id, (q) => loadStatus(q, u.institute_id))).active)
     throw new UserError('Your plan has ended, so changes are paused. Choose a plan on the Plan & billing page. Your data is safe.');
 }

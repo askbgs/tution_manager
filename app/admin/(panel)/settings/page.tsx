@@ -31,7 +31,11 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <fieldset className="card"><legend><span className="lico"><Icon name="send" /></span><span><b>Automation</b><small>Links to your n8n workflows</small></span></legend>
         <div className="fgrid"><Field label="n8n workflow URL"><input name="n8n_url" type="url" defaultValue={cfg.n8n_url} placeholder="https://n8n.example.com/workflow/..." /></Field>
           <Field label="Slip upload form (n8n)" hint="The form's production URL. The request code is added automatically"><input name="slip_upload_url" type="url" defaultValue={cfg.slip_upload_url} placeholder="https://n8n.example.com/form/tcm-payment-slip" /></Field>
-          <Field label="Client notification webhook (n8n)" hint="Sends payment details and confirmations by email / WhatsApp"><input name="n8n_notify_url" type="url" defaultValue={cfg.n8n_notify_url} placeholder="https://n8n.example.com/webhook/tcm-notify" /></Field></div></fieldset>
+          <Field label="Client notification webhook (n8n)" hint="Sends activation codes, payment details and confirmations by email / SMS / WhatsApp"><input name="n8n_notify_url" type="url" defaultValue={cfg.n8n_notify_url} placeholder="https://n8n.example.com/webhook/tcm-notify" /></Field></div>
+        <Field label="Activation code webhook (n8n)" hint="The 'Tuition Manager - activation codes' workflow. Empty: the notification webhook above is used."><input name="n8n_activation_url" type="url" defaultValue={cfg.n8n_activation_url} placeholder="https://n8n.example.com/webhook/tcm-activation" /></Field>
+        <div className="field"><span>Send activation codes for new sign-ups by</span>
+          <div className="row">{[['email', 'Email'], ['sms', 'SMS'], ['whatsapp', 'WhatsApp']].map(([v, l]) => <label key={v} className="check"><input type="checkbox" name="activation_channels" value={v} defaultChecked={cfg.activation_channels.split(',').includes(v)} />{l}</label>)}</div>
+          <small className="hint">New institutes must enter the 6-digit code before they can use the app. Codes go through the notification webhook above.</small></div></fieldset>
       <div className="savebar"><button>Save settings</button></div>
     </form>
     <section className="card"><div className="card-head"><h2>Plans</h2><small className="muted">Change limits in lib/plan-data.json</small></div>

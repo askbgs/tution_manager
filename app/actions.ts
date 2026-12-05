@@ -2,10 +2,12 @@
 import { readLogo } from '@/lib/logo';
 import { parseSlots, span, summary } from '@/lib/schedule';
 import { cookies, headers } from 'next/headers';
-import { redirect } from 'next/navigation';
+import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { system, tenant, type Q } from '@/lib/db';
-import { checkPassword, hashPassword, requireUser, startSession } from '@/lib/auth';
+import { checkPassword, currentUser, hashPassword, requireUser, startSession } from '@/lib/auth';
+import { checkActivationCode, sendActivationCode } from '@/lib/activation';
+import { instituteName, localPhone, mobile, personName, signupEmail } from '@/lib/validate';
 import { assertActive, done, errorText, need, str } from '@/lib/action';
 import { getSettings } from '@/lib/settings';
 import { amountFor, newCode } from '@/lib/payments';
@@ -21,7 +23,8 @@ const password = (v: string) => { if (v.length < 8 || v.length > 200) throw new 
 const owner = async (allowEnded = false) => { const u = await requireUser({ allowEnded }); if (u.role !== 'owner') throw new UserError('Only the owner can do this'); return u; };
 
 export async function signup(f: FormData) {
-  let id = 0;
+  let id = 0, inst = 0;
+  const draft = { institute: str(f, 'institute'), name: str(f, 'name'), email: str(f, 'email'), mobile: str(f, 'mobile'), district: str(f, 'district') };
   try {
     // At most 3 new institutes (trials) per network address per day.
     const ip = await clientIp(), recent = (signups.get(ip) ?? []).filter((t) => t > Date.now() - 864e5);
@@ -30,20 +33,63 @@ export async function signup(f: FormData) {
     if (cfg.signup_mode === 'closed') throw new UserError('New sign-ups are closed at the moment.' + (cfg.support_contact ? ` Contact ${cfg.support_contact}.` : ''));
     if (cfg.signup_mode === 'invite' && (!cfg.invite_code || str(f, 'invite').toLowerCase() !== cfg.invite_code.toLowerCase())) throw new UserError('Enter a valid invite code');
     const days = Math.min(60, Math.max(1, Number(cfg.trial_days) || 14));
-    const name = need(f, 'name', 'Your name'), inst = need(f, 'institute', 'Institute name'), district = str(f, 'district');
+    const name = instituteName(draft.institute), owner = personName(draft.name), district = draft.district;
     if (!DISTRICTS.includes(district)) throw new UserError('Choose a district');
-    const mail = email(str(f, 'email')), hash = hashPassword(password(String(f.get('password') ?? '')));
-    id = await system(async (q) => {
-      const [i] = await q('INSERT INTO institute (name,district,plan,trial_ends) VALUES ($1,$2,$3,$4) RETURNING id', [inst, district, 'trial', addDays(today(), days)]);
-      const [u] = await q("INSERT INTO app_user (institute_id,name,email,password_hash,role) VALUES ($1,$2,$3,$4,'owner') RETURNING id", [i.id, name, mail, hash]);
-      return u.id;
+    const mail = signupEmail(draft.email), mob = mobile(draft.mobile), hash = hashPassword(password(String(f.get('password') ?? '')));
+    [id, inst] = await system(async (q) => {
+      if ((await q('SELECT 1 FROM app_user WHERE lower(email)=$1', [mail])).length) throw new UserError('That email is already registered. Sign in instead.');
+      if ((await q('SELECT 1 FROM institute WHERE lower(name)=lower($1) AND district=$2', [name, district])).length)
+        throw new UserError(`An institute called "${name}" is already registered in ${district}. If it is yours, sign in instead.`);
+      const [i] = await q('INSERT INTO institute (name,district,plan,trial_ends,mobile,phone) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id', [name, district, 'trial', addDays(today(), days), mob, localPhone(mob)]);
+      const [u] = await q("INSERT INTO app_user (institute_id,name,email,password_hash,role) VALUES ($1,$2,$3,$4,'owner') RETURNING id", [i.id, owner, mail, hash]);
+      return [u.id, i.id];
     });
     signups.set(ip, [...recent, Date.now()]);
   } catch (e: any) {
-    const m = e instanceof UserError ? e.message : e?.code === '23505' ? 'That email is already registered' : (console.error(e), 'Could not create the account');
+    const m = e instanceof UserError ? e.message : e?.code === '23505' ? 'That email is already registered. Sign in instead.' : (console.error(e), 'Could not create the account');
+    (await cookies()).set('signup_draft', JSON.stringify(draft), { httpOnly: true, sameSite: 'lax', path: '/signup', maxAge: 300 });
     redirect('/signup?err=' + encodeURIComponent(m));
   }
-  await startSession(id); redirect('/');
+  (await cookies()).delete({ name: 'signup_draft', path: '/signup' });
+  await startSession(id);
+  let note = 'ok=' + encodeURIComponent('Account created. Enter the activation code we sent you.');
+  try { await system((q) => sendActivationCode(q, inst)); }
+  catch (e) { note = 'err=' + encodeURIComponent((e instanceof UserError ? e.message : (console.error(e), 'Could not send the code')) + ' Use "Send a new code" to try again.'); }
+  redirect('/activate?' + note);
+}
+export async function activateAccount(f: FormData) {
+  const u = (await currentUser()) ?? redirect('/login');
+  if (u.activated) redirect('/');
+  try { const wrong = await system((q) => checkActivationCode(q, u.institute_id, str(f, 'code'))); if (wrong) throw new UserError(wrong); }
+  catch (e) { unstable_rethrow(e); redirect('/activate?err=' + encodeURIComponent(e instanceof UserError ? e.message : (console.error(e), 'Could not check the code'))); }
+  redirect('/?ok=' + encodeURIComponent('Your account is active. Welcome!'));
+}
+/** Before activation the owner may fix a mistyped email or mobile; a new code goes to the new details (same send limits). */
+export async function changeActivationContact(f: FormData) {
+  const u = (await currentUser()) ?? redirect('/login');
+  if (u.activated) redirect('/');
+  let note: string;
+  try {
+    const mail = signupEmail(str(f, 'email')), mob = mobile(str(f, 'mobile'));
+    const r = await system(async (q) => {
+      if ((await q('SELECT 1 FROM app_user WHERE lower(email)=$1 AND id<>$2', [mail, u.id])).length) throw new UserError('That email is already registered');
+      await q('UPDATE app_user SET email=$2 WHERE id=$1', [u.id, mail]);
+      await q('UPDATE institute SET mobile=$2, phone=$3 WHERE id=$1 AND activated_at IS NULL', [u.institute_id, mob, localPhone(mob)]);
+      return sendActivationCode(q, u.institute_id, { resend: true, newContact: true });
+    });
+    note = 'ok=' + encodeURIComponent(`Details updated. A new code was sent by ${r.via.map((v) => (v === 'sms' ? 'SMS' : v === 'whatsapp' ? 'WhatsApp' : 'email')).join(' and ')}.`);
+  } catch (e) { unstable_rethrow(e); note = 'err=' + encodeURIComponent(e instanceof UserError ? e.message : (console.error(e), 'Could not update the details')); }
+  redirect('/activate?' + note);
+}
+export async function resendActivation() {
+  const u = (await currentUser()) ?? redirect('/login');
+  if (u.activated) redirect('/');
+  let note: string;
+  try {
+    const r = await system((q) => sendActivationCode(q, u.institute_id, { resend: true }));
+    note = 'ok=' + encodeURIComponent(`A new code was sent by ${r.via.map((v) => (v === 'sms' ? 'SMS' : v === 'whatsapp' ? 'WhatsApp' : 'email')).join(' and ')}.`);
+  } catch (e) { unstable_rethrow(e); note = 'err=' + encodeURIComponent(e instanceof UserError ? e.message : (console.error(e), 'Could not send the code')); }
+  redirect('/activate?' + note);
 }
 export async function login(f: FormData) {
   const mail = str(f, 'email').toLowerCase();
