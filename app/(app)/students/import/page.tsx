@@ -4,7 +4,7 @@ import { importStudents } from '../../../actions';
 import { Icon } from '../../../icons';
 import { Notice, PageHead, type SP } from '../../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  await requireUser(); const { t } = await getT();
+  await requireUser({ perm: 'students.edit' }); const { t } = await getT();
   const cols = [['name', t('Required')], ['parent_name', ''], ['parent_phone', '077 123 4567'], ['parent_email', ''], ['channel', 'whatsapp · sms · email · whatsapp;email'], ['language', 'ta · en'], ['consent', 'yes · no'], ['class', t('Existing class name')]];
   return <div className="formpage"><PageHead back={['/students', t('Students')]} title={t('Import CSV')} sub={t('Bring in a whole class list at once.')} />
     <Notice sp={await searchParams} />

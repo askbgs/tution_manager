@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { requireUser } from '@/lib/auth';
+import { can, requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { logoSrc } from '@/lib/logo';
@@ -11,7 +11,7 @@ import { PaidSeal } from '../../../paid-seal';
 import { Print } from '../../../print';
 import { Notice, type SP } from '../../../ui';
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
-  const u = await requireUser(), { t } = await getT(), id = Number((await params).id) || 0;
+  const u = await requireUser({ perm: 'fees' }), { t } = await getT(), id = Number((await params).id) || 0;
   const [r] = await tenant(u.institute_id, (q) => q(
     `SELECT p.*, i.period, i.amount_cents AS fee_cents, s.name, c.name AS cls, n.name AS inst, n.phone, n.district, n.address, n.tagline, n.logo, n.logo_type,
        -- what was still owed on this month's fee right after this payment (later payments don't change an older receipt)
@@ -40,5 +40,5 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       </div>
       <p className="muted small center">{t('Thank you.')}</p>
     </div>
-    <div className="row noprint receipt-actions"><Print label={t('Print')} />{u.role === 'owner' && !r.voided && <form action={voidPayment}><input type="hidden" name="id" value={id} /><button className="secondary danger-text"><Icon name="trash" />{t('Void')}</button></form>}</div></>;
+    <div className="row noprint receipt-actions"><Print label={t('Print')} />{can(u, 'fees.void') && !r.voided && <form action={voidPayment}><input type="hidden" name="id" value={id} /><button className="secondary danger-text"><Icon name="trash" />{t('Void')}</button></form>}</div></>;
 }

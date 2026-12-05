@@ -93,6 +93,36 @@ Manage clients from a shell with `DATABASE_URL` set:
 
 Optional: set `BILLING_NOTE` to your own payment instructions (bank details, WhatsApp number).
 
+## Staff roles (Team & roles)
+The owner gives each staff member a **role**, and the menu, buttons and pages follow it. Every page and server action also checks the permission, so a hidden button can't be used by typing the address. A role change applies on the user's next click.
+
+**Ready-made roles** (the owner can change or delete them, or add new ones):
+
+| Role | Can do |
+|---|---|
+| Teacher | see students and classes, mark attendance |
+| Cashier | see students, see fees and receipts, record payments, see parent messages |
+| Office admin | everything with students, classes, attendance and fees except voiding receipts; parent messages |
+| Manager | everything above plus reports, voiding receipts and managing staff and roles |
+
+**Permissions:**
+- **Students:** see students; add, edit and import students.
+- **Classes:** see classes and class times; edit classes, times and enrolments, and send timetables.
+- **Attendance:** mark attendance.
+- **Fees:** see fees and receipts; record payments; create monthly fees; void receipts.
+- **Messages and reports:** see and retry parent messages; see reports and money totals.
+- **Team:** manage staff and roles.
+
+A permission brings what it needs with it (for example, recording payments includes seeing fees). Without fee access, money amounts are hidden from the dashboard, student and class pages.
+
+**Owner only:** **Settings** and **Plan & billing** stay with the owner. Staff with "Manage staff and roles" (a manager) can add staff, change roles and edit roles, but they can't:
+- give or edit that permission;
+- change a manager's role;
+- change their own role;
+- disable themselves.
+
+**Older staff:** staff added before roles existed keep their old access (everything except voiding receipts) until the owner picks a role for them. A role that is in use can't be deleted.
+
 ## Two-step sign-in
 Every user (owner or staff) can turn on two-step sign-in in **My profile > Two-step sign-in**:
 - **Authenticator app** (Google Authenticator, Microsoft Authenticator…): scan the QR code (or type the key), enter the first code. Standard TOTP (30-second codes); each code works once.

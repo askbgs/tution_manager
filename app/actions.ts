@@ -5,7 +5,8 @@ import { cookies, headers } from 'next/headers';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { system, tenant, type Q } from '@/lib/db';
-import { checkPassword, currentUser, endOtherSessions, hashPassword, requireUser, startSession } from '@/lib/auth';
+import { normalize } from '@/lib/permissions';
+import { can, checkPassword, currentUser, endOtherSessions, hashPassword, requireUser, startSession } from '@/lib/auth';
 import { beginChallenge } from './mfa-actions';
 import { checkActivationCode, sendActivationCode } from '@/lib/activation';
 import { instituteName, localPhone, mobile, personName, signupEmail } from '@/lib/validate';
@@ -168,7 +169,7 @@ function studentValues(f: FormData, form = true) {
   return [need(f, 'name', 'Name'), str(f, 'parent_name') || null, tel, mail, channels[0], str(f, 'language') === 'en' ? 'en' : 'ta', consent, channels];
 }
 export async function saveStudent(f: FormData) {
-  const u = await requireUser(), id = Number(str(f, 'id'));
+  const u = await requireUser({ perm: 'students.edit' }), id = Number(str(f, 'id'));
   await done(id ? `/students/${id}/edit` : '/students/new', () => tenant(u.institute_id, async (q) => {
     const v = studentValues(f);
     if (id) {
@@ -188,6 +189,7 @@ export async function saveStudent(f: FormData) {
 /** Used by the Add student popup: returns the error so the popup can show it and keep what was typed. */
 export async function createStudent(f: FormData): Promise<{ error: string }> {
   const u = await requireUser();
+  if (!can(u, 'students.edit')) return { error: 'Your role does not allow adding students.' };
   let id: number;
   try {
     await assertActive();
@@ -197,7 +199,7 @@ export async function createStudent(f: FormData): Promise<{ error: string }> {
   redirect(`/students/${id}?ok=${encodeURIComponent('Student added')}`);
 }
 export async function importStudents(f: FormData) {
-  const u = await requireUser();
+  const u = await requireUser({ perm: 'students.edit' });
   await done('/students/import', async () => {
     const file = f.get('file');
     if (!(file instanceof File) || !file.size) throw new UserError('Choose a CSV file');
@@ -231,7 +233,7 @@ export async function importStudents(f: FormData) {
   });
 }
 export async function saveClass(f: FormData) {
-  const u = await requireUser(), id = Number(str(f, 'id'));
+  const u = await requireUser({ perm: 'classes.edit' }), id = Number(str(f, 'id'));
   await done(id ? `/classes/${id}/edit` : '/classes/new', () => tenant(u.institute_id, async (q) => {
     const sessions = parseSlots(str(f, 'sessions'));
     const v = [need(f, 'name', 'Name'), str(f, 'subject') || null, summary(sessions) || null, cents(str(f, 'fee'))];
@@ -252,7 +254,7 @@ export async function saveClass(f: FormData) {
   }));
 }
 export async function enrol(f: FormData) {
-  const u = await requireUser(), cls = Number(str(f, 'class_id'));
+  const u = await requireUser({ perm: 'classes.edit' }), cls = Number(str(f, 'class_id'));
   await done(`/classes/${cls}`, () => tenant(u.institute_id, async (q) => {
     const sid = Number(str(f, 'student_id'));
     if (!sid) throw new UserError('Choose a student');
@@ -265,7 +267,7 @@ export async function enrol(f: FormData) {
   }));
 }
 export async function sendTimetable(f: FormData) {
-  const u = await requireUser(), cls = Number(str(f, 'class_id'));
+  const u = await requireUser({ perm: 'classes.edit' }), cls = Number(str(f, 'class_id'));
   await done(`/classes/${cls}`, () => tenant(u.institute_id, async (q) => {
     const [c] = await q('SELECT (SELECT count(*)::int FROM class_session x WHERE x.class_id=c.id) AS n FROM class c WHERE c.id=$1', [cls]);
     if (!c) throw new UserError('Class not found');
@@ -276,7 +278,7 @@ export async function sendTimetable(f: FormData) {
   }));
 }
 export async function saveAttendance(f: FormData) {
-  const u = await requireUser(), cls = Number(str(f, 'class_id')), day = str(f, 'day');
+  const u = await requireUser({ perm: 'attendance' }), cls = Number(str(f, 'class_id')), day = str(f, 'day');
   await done(`/attendance?class=${cls}&day=${isDate(day) ? day : today()}`, () => tenant(u.institute_id, async (q) => {
     if (!isDate(day) || day > today()) throw new UserError('Choose today or an earlier date');
     const roll = await q('SELECT e.student_id, c.name AS cls FROM enrolment e JOIN class c ON c.id=e.class_id JOIN student s ON s.id=e.student_id WHERE e.class_id=$1 AND e.active AND s.active', [cls]);
@@ -293,7 +295,7 @@ export async function saveAttendance(f: FormData) {
   }));
 }
 export async function createInvoices(f: FormData) {
-  const u = await requireUser(), month = str(f, 'month');
+  const u = await requireUser({ perm: 'fees.manage' }), month = str(f, 'month');
   await done(`/fees?month=${month}`, () => tenant(u.institute_id, async (q) => {
     if (!isDate(month + '-01')) throw new UserError('Choose a month');
     const r = await q(
@@ -306,7 +308,7 @@ export async function createInvoices(f: FormData) {
   }));
 }
 export async function pay(f: FormData) {
-  const u = await requireUser(), back = `/fees?month=${str(f, 'month')}${str(f, 'status') ? `&status=${str(f, 'status')}` : ''}`;
+  const u = await requireUser({ perm: 'fees.collect' }), back = `/fees?month=${str(f, 'month')}${str(f, 'status') ? `&status=${str(f, 'status')}` : ''}`;
   await done(back, () => tenant(u.institute_id, async (q) => {
     const id = Number(str(f, 'invoice_id')), amount = cents(str(f, 'amount'));
     // Row lock: two staff paying the same fee at once cannot overpay it.
@@ -322,19 +324,18 @@ export async function pay(f: FormData) {
   }));
 }
 export async function voidPayment(f: FormData) {
-  const id = Number(str(f, 'id'));
+  const id = Number(str(f, 'id')), u = await requireUser({ perm: 'fees.void' });
   await done(`/receipts/${id}`, async () => {
-    const u = await owner();
     await tenant(u.institute_id, (q) => q('UPDATE payment SET voided=true WHERE id=$1', [id]));
     return 'Payment voided';
   });
 }
 export async function runReminders() {
-  const u = await requireUser();
+  const u = await requireUser({ perm: 'reminders' });
   await done('/reminders', () => tenant(u.institute_id, async (q) => `${await queueFeeReminders(q, u.institute_id, today())} reminders queued`));
 }
 export async function retryMessage(f: FormData) {
-  const u = await requireUser();
+  const u = await requireUser({ perm: 'reminders' });
   await done('/reminders', async () => {
     await tenant(u.institute_id, async (q) => {
       const id = Number(str(f, 'id')), [m] = await q('SELECT channel, sms_units FROM message WHERE id=$1', [id]);
@@ -360,21 +361,82 @@ export async function saveSettings(f: FormData) {
     });
   });
 }
+/** Staff accounts and roles (Team page). The owner, or staff whose role has "Manage staff and roles". Only the owner may grant
+ *  that permission or give a role that has it, and nobody can change their own role or switch themselves off. */
+async function teamUser() { return requireUser({ perm: 'team' }); }
+async function roleFor(q: Q, u: { role: string }, roleId: number) {
+  const [r] = await q('SELECT id, permissions FROM staff_role WHERE id=$1', [roleId]);
+  if (!r) throw new UserError('Choose a role');
+  if (u.role !== 'owner' && (r.permissions as string[]).includes('team')) throw new UserError('Only the owner can give a role that manages staff');
+  return r.id as number;
+}
 export async function addStaff(f: FormData) {
-  await done('/settings', async () => {
-    const u = await owner();
+  await done('/team', async () => {
+    const u = await teamUser();
     const v = [u.institute_id, need(f, 'name', 'Name'), email(str(f, 'email')), hashPassword(password(String(f.get('password') ?? '')))];
-    await tenant(u.institute_id, async (q) => { await assertStaffRoom(q, u.institute_id); await q("INSERT INTO app_user (institute_id,name,email,password_hash,role) VALUES ($1,$2,$3,$4,'staff')", v); });
+    await tenant(u.institute_id, async (q) => {
+      await assertStaffRoom(q, u.institute_id);
+      const roleId = await roleFor(q, u, Number(str(f, 'role_id')));
+      await q("INSERT INTO app_user (institute_id,name,email,password_hash,role,role_id) VALUES ($1,$2,$3,$4,'staff',$5)", [...v, roleId]);
+    });
     return 'Staff added';
   });
 }
 export async function toggleStaff(f: FormData) {
-  await done('/settings', async () => {
-    const u = await owner();
+  await done('/team', async () => {
+    const u = await teamUser(), id = Number(str(f, 'id'));
+    if (id === u.id) throw new UserError('You cannot switch off your own account');
     await tenant(u.institute_id, async (q) => {
-      const [s] = await q("SELECT active FROM app_user WHERE id=$1 AND role='staff'", [Number(str(f, 'id'))]);
+      const [s] = await q("SELECT active FROM app_user WHERE id=$1 AND role='staff'", [id]);
       if (s && !s.active) await assertStaffRoom(q, u.institute_id);
-      await q("UPDATE app_user SET active=NOT active WHERE id=$1 AND role='staff'", [Number(str(f, 'id'))]);
+      await q("UPDATE app_user SET active=NOT active, session_version=session_version+1 WHERE id=$1 AND role='staff'", [id]);
     });
+  });
+}
+export async function assignRole(f: FormData) {
+  await done('/team', async () => {
+    const u = await teamUser(), id = Number(str(f, 'id'));
+    if (id === u.id) throw new UserError('You cannot change your own role');
+    await tenant(u.institute_id, async (q) => {
+      const [s] = await q("SELECT s.id, r.permissions FROM app_user s LEFT JOIN staff_role r ON r.id=s.role_id WHERE s.id=$1 AND s.role='staff'", [id]);
+      if (!s) throw new UserError('Staff member not found');
+      if (u.role !== 'owner' && (s.permissions ?? []).includes('team')) throw new UserError('Only the owner can change the role of someone who manages staff');
+      await q('UPDATE app_user SET role_id=$2 WHERE id=$1', [id, await roleFor(q, u, Number(str(f, 'role_id')))]);
+    });
+    return 'Role changed';
+  });
+}
+export async function saveRole(f: FormData) {
+  const id = Number(str(f, 'id'));
+  await done(id ? `/team?role=${id}` : '/team?role=new', async () => {
+    const u = await teamUser();
+    const name = need(f, 'name', 'Role name').replace(/\s+/g, ' ').slice(0, 40);
+    const perms = normalize(f.getAll('perms').map(String));
+    if (!perms.length) throw new UserError('Tick at least one thing this role can do');
+    if (u.role !== 'owner' && perms.includes('team')) throw new UserError('Only the owner can give "Manage staff and roles"');
+    await tenant(u.institute_id, async (q) => {
+      if (id) {
+        const [r] = await q('SELECT permissions FROM staff_role WHERE id=$1', [id]);
+        if (!r) throw new UserError('Role not found');
+        if (u.role !== 'owner' && (r.permissions as string[]).includes('team')) throw new UserError('Only the owner can change a role that manages staff');
+        const [mine] = await q('SELECT 1 FROM app_user WHERE id=$1 AND role_id=$2', [u.id, id]);
+        if (mine) throw new UserError('You cannot change the role you have yourself');
+        await q('UPDATE staff_role SET name=$2, permissions=$3 WHERE id=$1', [id, name, perms]);
+      } else await q('INSERT INTO staff_role (institute_id, name, permissions) VALUES ($1,$2,$3)', [u.institute_id, name, perms]);
+    }).catch((e) => { throw e?.code === '23505' ? new UserError('There is already a role with that name') : e; });
+    return { to: '/team', msg: id ? 'Role saved. Staff with this role see the change straight away.' : 'Role added' };
+  });
+}
+export async function deleteRole(f: FormData) {
+  await done('/team', async () => {
+    const u = await teamUser(), id = Number(str(f, 'id'));
+    await tenant(u.institute_id, async (q) => {
+      const [r] = await q('SELECT permissions, (SELECT count(*)::int FROM app_user a WHERE a.role_id=r.id) AS n FROM staff_role r WHERE id=$1', [id]);
+      if (!r) throw new UserError('Role not found');
+      if (r.n) throw new UserError(`This role is given to ${r.n} staff member${r.n === 1 ? '' : 's'}. Give them another role first.`);
+      if (u.role !== 'owner' && (r.permissions as string[]).includes('team')) throw new UserError('Only the owner can delete a role that manages staff');
+      await q('DELETE FROM staff_role WHERE id=$1', [id]);
+    });
+    return 'Role deleted';
   });
 }

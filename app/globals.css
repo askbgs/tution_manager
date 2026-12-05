@@ -670,3 +670,23 @@ textarea{font:inherit;color:var(--ink);padding:10px 12px;border:1px solid var(--
 .twostep .card-head{flex-wrap:wrap}.twostep .card-head>div{min-width:0;flex:1 1 200px}
 .tssteps li{display:list-item}.tssteps li>b,.tssteps li>span,.tssteps li>img,.tssteps li>code{display:block;margin-top:6px}.tssteps li>b{margin-top:0}.tssteps li>code{display:inline-block}.tssteps li>form{display:flex;margin-top:8px}
 .tssteps li::marker{font-weight:700;color:#0f766e}
+
+/* team & roles */
+.formpage.wide{max-width:1040px}
+.roster.team li{grid-template-columns:minmax(0,1fr) auto auto}
+.rolepick{gap:8px;flex-wrap:nowrap}.rolepick select{min-width:150px}
+.rolegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:12px}
+.rolecard{border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column;gap:10px}.rolecard.on{border-color:#0f766e;box-shadow:0 0 0 2px color-mix(in srgb,#0f766e 25%,transparent)}
+.rolehead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.rolehead b{font-size:16px}
+.permchips{display:flex;flex-wrap:wrap;gap:6px}.permchips .chip{font-size:12.5px}
+.permgroups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;margin-top:12px}
+.permgroup{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-radius:12px}.permgroup>b{font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+.permgroup .check{align-items:flex-start}
+.linkcard{display:flex;align-items:center;gap:14px;text-decoration:none;color:inherit}.linkcard>span:nth-child(2){flex:1}.linkcard b{display:block}.linkcard small{color:var(--muted)}
+@media (max-width:640px){.roster.team li{grid-template-columns:1fr;gap:8px}.rolepick{flex-wrap:wrap}.rolepick select{flex:1;min-width:0}}
+.roster.team li{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.roster.team li .who{flex:1 1 220px;min-width:0;order:0}.roster.team li .who b,.roster.team li .who small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.roster.team li>form,.roster.team li>.badge{flex:none}
+.permchips .chip{white-space:normal;max-width:100%;line-height:1.35;height:auto;padding-top:4px;padding-bottom:4px}
+@media (max-width:640px){.roster.team li .rolepick{flex:1 1 100%}.roster.team li .rolepick select{flex:1;min-width:0}}
+.rolebody{min-width:0}

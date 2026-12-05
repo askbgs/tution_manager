@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { requireUser } from '@/lib/auth';
+import { can, requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { isDate, money, today } from '@/lib/util';
@@ -8,7 +8,7 @@ import { Icon } from '../../icons';
 import { Avatar } from '../../student-ui';
 import { Empty, Kpi, Notice, PageHead, Seg, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  const u = await requireUser(), { t } = await getT(), sp = await searchParams;
+  const u = await requireUser({ perm: 'fees' }), { t } = await getT(), sp = await searchParams;
   const month = sp.month && isDate(sp.month + '-01') ? sp.month : today().slice(0, 7), status = ['unpaid', 'paid'].includes(sp.status ?? '') ? sp.status! : 'all';
   const rows = await tenant(u.institute_id, (q) => q(
     `SELECT b.*, s.name, c.name AS cls, (SELECT json_agg(json_build_object('id',p.id,'no',p.receipt_no) ORDER BY p.id) FROM payment p WHERE p.invoice_id=b.id AND NOT p.voided) AS receipts
@@ -23,7 +23,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <div className="monthnav"><Link href={href(shift(-1))} className="iconbtn" aria-label={t('Previous month')}><Icon name="back" /></Link>
         <form><input type="month" name="month" key={month} defaultValue={month} aria-label={t('Month')} /><button className="secondary sm">{t('Show')}</button></form>
         <Link href={href(shift(1))} className="iconbtn" aria-label={t('Next month')}><Icon name="chevron" /></Link></div>
-      <form action={createInvoices}><input type="hidden" name="month" value={month} /><button><Icon name="plus" />{t('Create monthly fees')}</button></form>
+      {can(u, 'fees.manage') && <form action={createInvoices}><input type="hidden" name="month" value={month} /><button><Icon name="plus" />{t('Create monthly fees')}</button></form>}
     </PageHead>
     <Notice sp={sp} />
     <div className="kpis">
@@ -39,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <Link href={`/students/${r.student_id}`} className="who"><Avatar name={r.name} size={40} /><span><b>{r.name}</b><span className="chip">{r.cls}</span></span></Link>
         <span className="fdue"><small>{t('Due')}</small>{r.due_date}{late && <span className="badge bad">{t('Overdue')}</span>}</span>
         <span className="fbal"><b>{money(r.balance_cents)}</b><small>{t('of')} {money(r.amount_cents)}</small><span className="progress"><i style={{ width: `${Math.round((100 * r.paid_cents) / r.amount_cents)}%` }} /></span></span>
-        <span className="fpay">{r.balance_cents > 0 ? <form key={`${r.id}-${r.balance_cents}`} action={pay} className="payform"><input type="hidden" name="invoice_id" value={r.id} /><input type="hidden" name="month" value={month} /><input type="hidden" name="status" value={status === 'all' ? '' : status} />
+        <span className="fpay">{r.balance_cents > 0 && !can(u, 'fees.collect') ? <span className="badge warn">{money(r.balance_cents)} {t('due')}</span> : r.balance_cents > 0 ? <form key={`${r.id}-${r.balance_cents}`} action={pay} className="payform"><input type="hidden" name="invoice_id" value={r.id} /><input type="hidden" name="month" value={month} /><input type="hidden" name="status" value={status === 'all' ? '' : status} />
             <span className="amt"><em>LKR</em><input name="amount" inputMode="decimal" aria-label={t('Amount')} defaultValue={r.balance_cents / 100} /></span>
             <select name="method" aria-label={t('Method')}><option value="cash">{t('Cash')}</option><option value="bank">{t('Bank')}</option><option value="other">{t('Other')}</option></select><button>{t('Pay')}</button></form>
           : <span className="badge good big"><Icon name="check" />{t('Paid')}</span>}</span>

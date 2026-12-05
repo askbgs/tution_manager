@@ -201,3 +201,22 @@ CREATE TABLE IF NOT EXISTS login_challenge (
   code_hash text, attempts int NOT NULL DEFAULT 0, sends int NOT NULL DEFAULT 0, last_sent_at timestamptz,
   expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
 REVOKE ALL ON user_mfa, mfa_recovery, login_challenge FROM tcm_app;
+
+-- Staff roles: the owner (or a manager with "team") decides which menus and actions each staff member gets.
+CREATE TABLE IF NOT EXISTS staff_role (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE,
+  name text NOT NULL CHECK (length(name) BETWEEN 1 AND 40), permissions text[] NOT NULL DEFAULT '{}', created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (institute_id, id));
+CREATE UNIQUE INDEX IF NOT EXISTS staff_role_name ON staff_role (institute_id, lower(name));
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS role_id int;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'app_user_role_fk') THEN
+    -- same institute only; a role in use cannot be deleted
+    ALTER TABLE app_user ADD CONSTRAINT app_user_role_fk FOREIGN KEY (institute_id, role_id) REFERENCES staff_role (institute_id, id) ON DELETE RESTRICT;
+  END IF;
+END $$;
+ALTER TABLE staff_role ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant ON staff_role;
+CREATE POLICY tenant ON staff_role TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int);
+GRANT SELECT, INSERT, UPDATE, DELETE ON staff_role TO tcm_app;
+GRANT USAGE, SELECT ON SEQUENCE staff_role_id_seq TO tcm_app;

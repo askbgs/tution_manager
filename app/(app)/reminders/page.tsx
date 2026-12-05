@@ -9,7 +9,7 @@ import { Avatar, ChannelIcon } from '../../student-ui';
 import { Empty, Kpi, Notice, PageHead, Seg, type SP } from '../../ui';
 const TONE: Record<string, string> = { sent: 'good', failed: 'bad', queued: 'info', sending: 'warn', cancelled: '' };
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  const u = await requireUser(), { t } = await getT(), sp = await searchParams;
+  const u = await requireUser({ perm: 'reminders' }), { t } = await getT(), sp = await searchParams;
   const st = ['queued', 'sent', 'failed', 'cancelled'].includes(sp.status ?? '') ? sp.status! : 'all';
   const d = await tenant(u.institute_id, async (q) => ({
     c: (await q(`SELECT count(*)::int AS all, count(*) FILTER (WHERE status IN ('queued','sending'))::int AS queued, count(*) FILTER (WHERE status='sent')::int AS sent,

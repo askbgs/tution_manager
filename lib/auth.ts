@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { system, tenant } from './db';
 import { loadStatus } from './plans';
+import { ALL, LEGACY, normalize, type Perm } from './permissions';
 
 const secret = () => {
   const s = process.env.SESSION_SECRET;
@@ -27,18 +28,22 @@ export async function startSession(userId: number) {
     secure: process.env.COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production',
   });
 }
-export type User = { id: number; institute_id: number; name: string; email: string; role: 'owner' | 'staff'; institute: string; activated: boolean };
+export type User = { id: number; institute_id: number; name: string; email: string; role: 'owner' | 'staff'; institute: string; activated: boolean; roleName: string | null; perms: Perm[] };
+/** Can this user do it? The owner can do everything. */
+export const can = (u: Pick<User, 'role' | 'perms'>, p: Perm | 'owner') => u.role === 'owner' || (p !== 'owner' && u.perms.includes(p));
 export async function currentUser(): Promise<User | null> {
   const parts = ((await cookies()).get('session')?.value ?? '').split('.');
   const [id, ver, exp, mac] = parts.length === 4 ? parts : [parts[0], 'v0', parts[1], parts[2]];
   const body = parts.length === 4 ? `${id}.${ver}.${exp}` : `${id}.${exp}`;
   if (!mac || !safeEqual(mac, sign(body)) || Number(exp) < Date.now()) return null;
-  const rows = await system((q) => q<User & { session_version: number }>(
-    'SELECT u.id,u.institute_id,u.name,u.email,u.role,u.session_version,i.name AS institute,(i.activated_at IS NOT NULL) AS activated FROM app_user u JOIN institute i ON i.id=u.institute_id WHERE u.id=$1 AND u.active', [Number(id)]));
+  const rows = await system((q) => q(
+    `SELECT u.id,u.institute_id,u.name,u.email,u.role,u.session_version,u.role_id,r.name AS role_name,r.permissions,i.name AS institute,(i.activated_at IS NOT NULL) AS activated
+     FROM app_user u JOIN institute i ON i.id=u.institute_id LEFT JOIN staff_role r ON r.id=u.role_id AND r.institute_id=u.institute_id WHERE u.id=$1 AND u.active`, [Number(id)]));
   const u = rows[0];
   if (!u || `v${u.session_version}` !== ver) return null;
-  const { session_version: _, ...user } = u;
-  return user;
+  const perms = u.role === 'owner' ? ALL : u.role_id ? normalize(u.permissions ?? []) : LEGACY;
+  return { id: u.id, institute_id: u.institute_id, name: u.name, email: u.email, role: u.role, institute: u.institute, activated: u.activated,
+    roleName: u.role === 'owner' ? null : u.role_name ?? null, perms };
 }
 /** Signs out every other browser of this user (and re-signs this one in). */
 export async function endOtherSessions(userId: number) {
@@ -46,9 +51,11 @@ export async function endOtherSessions(userId: number) {
   await startSession(userId);
 }
 /** Signed-in user. Unless allowEnded, an institute whose trial or plan has ended is sent to Plan & billing (checked on the server clock). */
-export async function requireUser(opts: { allowEnded?: boolean } = {}) {
+/** perm: the page or action needs that permission; without it the user goes to the dashboard with a message. */
+export async function requireUser(opts: { allowEnded?: boolean; perm?: Perm | 'owner' } = {}) {
   const u = (await currentUser()) ?? redirect('/login');
   if (!u.activated) redirect('/activate');
+  if (opts.perm && !can(u, opts.perm)) redirect('/?err=' + encodeURIComponent(opts.perm === 'owner' ? 'Only the owner can open that.' : 'Your role does not allow that. Ask the owner if you need it.'));
   if (!opts.allowEnded && !(await tenant(u.institute_id, (q) => loadStatus(q, u.institute_id))).active) redirect('/billing?ended=1');
   return u;
 }

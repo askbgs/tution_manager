@@ -3,7 +3,7 @@ import { Suspense } from 'react';
 import { createStudent } from '../../actions';
 import { ActionForm, ModalButton } from '../../modal';
 import { StudentFieldsCompact } from '../../student-form';
-import { requireUser } from '@/lib/auth';
+import { can, requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { money, today } from '@/lib/util';
@@ -11,7 +11,7 @@ import { Icon } from '../../icons';
 import { Avatar, ChannelIcons } from '../../student-ui';
 import { Notice, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  const u = await requireUser(), { t } = await getT(), sp = await searchParams;
+  const u = await requireUser({ perm: 'students' }), { t } = await getT(), sp = await searchParams;
   const status = ['active', 'inactive', 'all', 'due'].includes(sp.status ?? '') ? sp.status! : 'active', q = (sp.q ?? '').slice(0, 100);
   const d = await tenant(u.institute_id, async (db) => ({
     counts: (await db(`SELECT count(*) FILTER (WHERE active) AS active, count(*) FILTER (WHERE NOT active) AS inactive, count(*) AS all,
@@ -30,23 +30,23 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const qs = (st: string) => `/students?status=${st}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
   return <>
     <div className="phead"><div><h1>{t('Students')}</h1><p className="sub">{d.counts.active} {t('active')} · {d.counts.all} {t('total')}</p></div>
-      <div className="phead-actions"><a href="/students/import" className="btn secondary"><Icon name="upload" />{t('Import CSV')}</a><Suspense fallback={<a href="/students/new" className="btn"><Icon name="userplus" />{t('Add student')}</a>}>
+      {can(u, 'students.edit') && <div className="phead-actions"><a href="/students/import" className="btn secondary"><Icon name="upload" />{t('Import CSV')}</a><Suspense fallback={<a href="/students/new" className="btn"><Icon name="userplus" />{t('Add student')}</a>}>
         <ModalButton label={t('Add student')} icon={<Icon name="userplus" />} title={t('Add student')} sub={t('After saving, enrol the student in a class from the class page.')} openParam="add">
           <ActionForm action={createStudent} submit={t('Add student')} cancel={t('Cancel')} saving={t('Saving…')}><StudentFieldsCompact t={t} /></ActionForm>
-        </ModalButton></Suspense></div></div>
+        </ModalButton></Suspense></div>}</div>
     <Notice sp={sp} />
     <div className="toolbar">
       <form className="searchbox"><input type="hidden" name="status" value={status} /><Icon name="search" /><input name="q" defaultValue={q} placeholder={t('Search by name, parent or phone')} aria-label={t('Search')} /><button className="secondary">{t('Search')}</button></form>
       <div className="seg" role="tablist">{tabs.map(([k, l]) => <Link key={k} href={qs(k)} className={status === k ? 'on' : ''} role="tab" aria-selected={status === k}>{l}<span>{d.counts[k]}</span></Link>)}</div>
     </div>
-    {d.rows.length === 0 ? <div className="card empty"><span className="empty-ico"><Icon name="users" /></span><b>{q ? t('No students match your search') : t('No students yet')}</b><p>{t('Add students one by one or import a CSV file.')}</p><Link href="/students?add=1" className="btn"><Icon name="userplus" />{t('Add student')}</Link></div> :
+    {d.rows.length === 0 ? <div className="card empty"><span className="empty-ico"><Icon name="users" /></span><b>{q ? t('No students match your search') : t('No students yet')}</b><p>{t('Add students one by one or import a CSV file.')}</p>{can(u, 'students.edit') && <Link href="/students?add=1" className="btn"><Icon name="userplus" />{t('Add student')}</Link>}</div> :
     <div className="plist">
-      <div className="plist-head"><span>{t('Student')}</span><span>{t('Classes')}</span><span>{t('Contact')}</span><span>{t('Overdue')}</span><span /></div>
+      <div className="plist-head"><span>{t('Student')}</span><span>{t('Classes')}</span><span>{t('Contact')}</span><span>{can(u, 'fees') ? t('Overdue') : ''}</span><span /></div>
       {d.rows.map((s) => <Link key={s.id} href={`/students/${s.id}`} className={`prow ${s.active ? '' : 'dim'}`}>
         <span className="pcell who"><Avatar name={s.name} /><span><b>{s.name}</b><small>{s.parent_name ? `${t('Parent')}: ${s.parent_name}` : '—'}</small></span></span>
         <span className="pcell chips">{s.classes.length ? s.classes.map((c: string) => <span key={c} className="chip">{c}</span>) : <small className="muted">{t('No class')}</small>}</span>
         <span className="pcell contact"><ChannelIcons cs={s.channels} /><span>{(s.channels.some((c: string) => c !== 'email') ? s.parent_phone : s.parent_email) ?? s.parent_email ?? '—'}{!s.consent && <small className="warn-text">{t('No consent')}</small>}</span></span>
-        <span className="pcell due">{s.overdue > 0 ? <span className="badge bad">{money(s.overdue)}</span> : <span className="badge good">{t('Clear')}</span>}{!s.active && <span className="badge">{t('Inactive')}</span>}</span>
+        <span className="pcell due">{!can(u, 'fees') ? null : s.overdue > 0 ? <span className="badge bad">{money(s.overdue)}</span> : <span className="badge good">{t('Clear')}</span>}{!s.active && <span className="badge">{t('Inactive')}</span>}</span>
         <span className="pcell go"><Icon name="chevron" /></span>
       </Link>)}
     </div>}

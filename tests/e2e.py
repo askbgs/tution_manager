@@ -295,7 +295,7 @@ with sync_playwright() as p:
     check('Trial' in txt and '3 / 30' in txt and '4 / 50' in txt, 'billing shows trial usage (students, SMS units)'); shot(a, 'billing')
     check('sent for the Institute plan' in submit(a, a.get_by_role('button', name='Choose Institute')) and 'Requested' in a.inner_text('.planhero'), 'owner can request a plan')
     check('institute' in plan('list'), 'admin list shows the request')
-    bp.goto(B + '/settings'); bp.fill('#add-staff-name' if bp.locator('#add-staff-name').count() else 'form:has-text("Add staff") [name=name]', 'Helper')
+    bp.goto(B + '/team'); bp.fill('form:has-text("Add staff") [name=name]', 'Helper')
     sf = bp.locator('form', has_text='Add staff').last; sf.locator('[name=email]').fill('helper@test.lk'); sf.locator('[name=password]').fill('helper-pass-1')
     check('1 login' in submit(bp, sf.get_by_role('button', name='Add staff')), 'trial allows only the owner login')
     rows = ''.join(f'Child {i},0770000{i:03d}\n' for i in range(31))
@@ -342,7 +342,7 @@ with sync_playwright() as p:
 
     # Phone layout, every page, in Tamil
     a.set_viewport_size({'width': 390, 'height': 820}); a.goto(B + '/students?add=1'); a.locator('dialog.dlg').wait_for(state='visible'); a.wait_for_timeout(400); shot(a, 'm-student-modal', False); check(a.evaluate("(() => { const b = document.querySelector('dialog.dlg .dlg-body'); return b.scrollHeight <= b.clientHeight + 1; })()"), 'popup fits without scrolling (phone)'); a.goto(B + '/students'); a.locator('.ubtn').click(); a.get_by_role('menuitem', name='தமிழ்').click(); a.wait_for_selector('html[lang=ta]', state='attached')
-    for path in ['/', '/students', sid, sid + '/edit', '/students/new', '/students/import', '/classes', cls_url.replace(B, ''), '/classes/new', '/attendance', f'/attendance?class={cls_url.rsplit("/", 1)[1]}', '/fees', '/reminders', '/reports', '/settings', '/profile', '/billing', rhref]:
+    for path in ['/', '/students', sid, sid + '/edit', '/students/new', '/students/import', '/classes', cls_url.replace(B, ''), '/classes/new', '/attendance', f'/attendance?class={cls_url.rsplit("/", 1)[1]}', '/fees', '/reminders', '/team', '/team?role=new', '/profile', '/reports', '/settings', '/profile', '/billing', rhref]:
         a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')
     a.goto(B + '/fees'); check('கட்டணங்கள்' in a.inner_text('h1'), 'Tamil interface'); shot(a, 'm-fees'); a.locator('.ubtn').click(); a.wait_for_selector('.udrop'); a.wait_for_timeout(400); shot(a, 'm-user-menu', False); a.keyboard.press('Escape')
     a.goto(B + f'/attendance?class={cls_url.rsplit("/", 1)[1]}'); shot(a, 'm-attendance')
@@ -379,6 +379,64 @@ with sync_playwright() as p:
     check('Institute plan active until' in submit(ad, ad.get_by_role('button', name='Activate plan')), 'admin activates a plan and records the payment')
     check('45,000.00' in ad.inner_text('main') and 'Plan activated' in ad.inner_text('main'), 'payment and activity shown on the client page'); shot(ad, 'admin-client')
     a.goto(B + '/billing'); check('Institute' in a.inner_text('.planhero') and a.locator('.planbar').count() == 0, 'client sees the activated plan, no trial banner')
+
+    # ---- Staff roles: the owner picks what each staff member can see and do ----
+    def staff_login(mail, pw='staff-pass-1'):
+        pg = br.new_context(viewport={'width': 1280, 'height': 860}).new_page()
+        pg.goto(B + '/login'); pg.fill('[name=email]', mail); pg.fill('[name=password]', pw)
+        with pg.expect_navigation(): pg.click('main form button')
+        pg.wait_for_load_state('networkidle'); return pg
+    menu = lambda pg: [x.strip() for x in pg.locator('.side nav a').all_inner_texts()]
+    was_lang = [c['value'] for c in a.context.cookies() if c['name'] == 'lang']
+    a.context.add_cookies([{'name': 'lang', 'value': 'en', 'url': B}])
+    a.goto(B + '/settings'); check(a.locator('a.linkcard[href="/team"]').count() == 1, 'settings links to Team & roles')
+    a.goto(B + '/team'); names = [x.split('\n')[0] for x in a.locator('.rolecard .rolehead b').all_inner_texts()]
+    check(names == ['Teacher', 'Cashier', 'Office admin', 'Manager'], f'ready-made roles to start with: {names}')
+    sf = a.locator('form:has(select[name=role_id]):has([name=password])')
+    sf.locator('[name=name]').fill('Teacher One'); sf.locator('[name=email]').fill('teacher@test.lk'); sf.locator('[name=password]').fill('staff-pass-1'); sf.locator('[name=role_id]').select_option(label='Teacher')
+    check('Staff added' in submit(a, sf.get_by_role('button', name='Add staff')), 'owner adds a staff member with a role')
+    tch = staff_login('teacher@test.lk'); mt = menu(tch)
+    check(mt == ['Dashboard', 'Students', 'Classes', 'Attendance'], f'a teacher only sees their menus: {mt}')
+    check('Teacher' in tch.inner_text('.suser') and 'Collected this month' not in tch.inner_text('main'), 'teacher sees their role name and no money totals')
+    for path in ['/fees', '/reports', '/reminders', '/settings', '/team', '/billing', '/students/new', '/students/import', '/classes/new']:
+        tch.goto(B + path); check(tch.url.split('?')[0].rstrip('/') == B and tch.locator('.note.err').count() == 1, f'teacher cannot open {path}')
+    tch.goto(B + '/students'); check(tch.locator('text=Add student').count() == 0 and tch.locator('text=Import CSV').count() == 0, 'teacher cannot add students')
+    tch.locator('.prow').first.click(); tch.wait_for_selector('.hero'); check('Fee history' not in tch.inner_text('main') and tch.locator('.hero a:has-text("Edit")').count() == 0, 'teacher sees no fees or edit button on a student')
+    tch.goto(cls_url); check(tch.locator('.hero a:has-text("Edit")').count() == 0 and 'Enrol a student' not in tch.inner_text('main') and 'Mark attendance' in tch.inner_text('.hero'), 'teacher can mark attendance but not change the class')
+    tch.goto(B + '/attendance'); tch.locator('.classpick a', has_text='A/L Physics').click(); tch.wait_for_selector('.rlist')
+    r = submit(tch, tch.get_by_role('button', name='Save attendance')); check('Saved' in r or 'saved' in r.lower(), f'teacher marks attendance: {r}')
+    # Role changed while working: the server checks every action, not just the menu
+    a.goto(B + '/team'); a.locator('.roster li', has_text='teacher@test.lk').locator('select').select_option(label='Cashier')
+    check('Role changed' in submit(a, a.locator('.roster li', has_text='teacher@test.lk').get_by_role('button', name='Change')), 'owner changes a staff role')
+    tch.goto(B + '/fees?status=all'); check(menu(tch) == ['Dashboard', 'Students', 'Fees', 'Reminders'] and tch.locator('.payform').count() > 0, f'the new role applies straight away: {menu(tch)}')
+    a.goto(B + '/team?role=' + a.locator('.rolecard', has_text='Cashier').locator('a:has-text("Edit")').get_attribute('href').split('role=')[1].split('#')[0])
+    a.locator('#role-form input[value="fees.collect"]').uncheck()
+    check('Role saved' in submit(a, a.get_by_role('button', name='Save role')), 'owner edits what a role can do')
+    with tch.expect_navigation(): tch.locator('.payform').first.get_by_role('button', name='Pay').click()
+    check('Your role does not allow' in tch.inner_text('.note.err'), 'an action the role lost is refused by the server')
+    tch.goto(B + '/fees'); check(tch.locator('.payform').count() == 0, 'the pay buttons are gone for that role')
+    # Custom role; "edit" brings "see" with it
+    a.goto(B + '/team?role=new'); a.fill('#role-form [name=name]', 'Front desk'); a.locator('#role-form input[value="students.edit"]').check()
+    check('Role added' in submit(a, a.get_by_role('button', name='Save role')), 'owner creates a custom role')
+    fd = a.locator('.rolecard', has_text='Front desk').inner_text(); check('See students' in fd and 'Add, edit and import students' in fd, 'a permission brings what it needs (edit students includes see students)')
+    a.goto(B + '/team?role=new'); a.fill('#role-form [name=name]', 'front DESK'); a.locator('#role-form input[value="reports"]').check()
+    check('already a role with that name' in submit(a, a.get_by_role('button', name='Save role')), 'role names are unique')
+    a.goto(B + '/team'); check(a.locator('.rolecard', has_text='Cashier').locator('button:has-text("Delete")').is_disabled(), 'a role in use cannot be deleted')
+    check('Role deleted' in submit(a, a.locator('.rolecard', has_text='Front desk').get_by_role('button', name='Delete')), 'an unused role can be deleted')
+    # A manager can run the team, but not the owner's settings, and cannot raise themselves
+    a.goto(B + '/team'); sf = a.locator('form:has(select[name=role_id]):has([name=password])')
+    sf.locator('[name=name]').fill('Mala Manager'); sf.locator('[name=email]').fill('manager@test.lk'); sf.locator('[name=password]').fill('staff-pass-1'); sf.locator('[name=role_id]').select_option(label='Manager')
+    check('Staff added' in submit(a, sf.get_by_role('button', name='Add staff')), 'owner adds a manager')
+    mg = staff_login('manager@test.lk'); mm = menu(mg)
+    check('Team & roles' in mm and 'Settings' not in mm and 'Plan & billing' not in mm and 'Fees' in mm, f'a manager runs the team but not settings or billing: {mm}')
+    mg.goto(B + '/team')
+    check(mg.locator('.rolecard', has_text='Manager').locator('a:has-text("Edit")').count() == 0, 'a manager cannot edit the manager role')
+    check(mg.locator('.roster li', has_text='manager@test.lk').locator('select').count() == 0, 'a manager cannot change their own role')
+    opts = mg.locator('.roster li', has_text='teacher@test.lk').locator('select option').all_inner_texts()
+    check('Manager' not in opts and 'Teacher' in opts, f'a manager cannot make another manager: {opts}')
+    mg.goto(B + '/team?role=new'); check(mg.locator('#role-form input[value="team"]').count() == 0, 'a manager cannot grant "Manage staff and roles"')
+    for pg in (tch, mg): pg.context.close()
+    if was_lang: a.context.add_cookies([{'name': 'lang', 'value': was_lang[0], 'url': B}])
     ad.goto(B + '/admin/clients?q=Other'); ad.locator('.prow').first.click(); ad.wait_for_selector('.hero')
     ad.fill('[name=reason]', 'Unpaid'); check('Account paused' in submit(ad, ad.get_by_role('button', name='Pause account')), 'admin pauses an account')
     bp.goto(B + '/students'); check('/billing' in bp.url and 'paused' in bp.inner_text('main'), 'paused client is locked and told to contact support')

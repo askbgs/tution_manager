@@ -10,7 +10,7 @@ import { RollCall } from '../../roll-call';
 import { grad } from '../../student-ui';
 import { Empty, Notice, PageHead, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  const u = await requireUser(), { t, lang } = await getT(), sp = await searchParams;
+  const u = await requireUser({ perm: 'attendance' }), { t, lang } = await getT(), sp = await searchParams;
   const day = sp.day && isDate(sp.day) && sp.day <= today() ? sp.day : today(), cls = Number(sp.class) || 0;
   const d = await tenant(u.institute_id, async (q) => ({
     classes: await q(`SELECT c.id,c.name,c.schedule,${SESSIONS_SQL('c')} AS sessions,(SELECT count(*)::int FROM enrolment e JOIN student s ON s.id=e.student_id AND s.active WHERE e.class_id=c.id AND e.active) AS n,

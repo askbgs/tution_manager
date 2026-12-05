@@ -7,7 +7,7 @@ import { Icon } from '../../icons';
 import { Avatar } from '../../student-ui';
 import { Kpi, PageHead, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  const u = await requireUser(), { t } = await getT(), sp = await searchParams;
+  const u = await requireUser({ perm: 'reports' }), { t } = await getT(), sp = await searchParams;
   const month = sp.month && isDate(sp.month + '-01') ? sp.month : today().slice(0, 7), first = month + '-01';
   const d = await tenant(u.institute_id, async (q) => ({
     arrears: await q('SELECT s.id, s.name, s.parent_phone, sum(b.balance_cents)::bigint AS bal, min(b.due_date) AS oldest FROM invoice_balance b JOIN student s ON s.id=b.student_id WHERE b.balance_cents>0 AND b.due_date<$1 GROUP BY s.id ORDER BY bal DESC', [today()]),
