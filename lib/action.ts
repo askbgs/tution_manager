@@ -11,7 +11,7 @@ export function errorText(e: any) {
   if (e?.code === '23503') return 'Record not found';
   console.error(e); return 'Something went wrong. Please try again.';
 }
-export type Done = string | void | { to: string; msg: string };
+export type Done = string | void | { to: string; msg: string; warn?: boolean } | { warn: string };
 /** Errors return to `path` (the form); success may send the user somewhere else. */
 export async function assertActive() {
   const u = await currentUser();
@@ -21,7 +21,7 @@ export async function assertActive() {
 }
 export async function done(path: string, fn: () => Promise<Done>, opts: { allowEnded?: boolean } = {}): Promise<never> {
   let key = 'ok', text = 'Saved', to = path;
-  try { if (!opts.allowEnded) await assertActive(); const r = await fn(); if (typeof r === 'string') text = r || text; else if (r) { to = r.to; text = r.msg; } }
+  try { if (!opts.allowEnded) await assertActive(); const r = await fn(); if (typeof r === 'string') text = r || text; else if (r && 'to' in r) { to = r.to; text = r.msg; if (r.warn) key = 'warn'; } else if (r) { key = 'warn'; text = r.warn; } }
   catch (e) { unstable_rethrow(e); key = 'err'; text = errorText(e); }
   revalidatePath('/', 'layout');
   redirect(`${to}${to.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(text)}`);

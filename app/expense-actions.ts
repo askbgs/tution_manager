@@ -109,7 +109,7 @@ export async function closeDay(f: FormData) {
         ON CONFLICT (institute_id, day, user_id) DO UPDATE SET received_cents=EXCLUDED.received_cents, spent_cents=EXCLUDED.spent_cents, counted_cents=EXCLUDED.counted_cents, note=EXCLUDED.note, closed_at=now()`,
         [u.institute_id, d, u.id, x.received, x.spent, counted, str(f, 'note').slice(0, 300) || null]);
       const diff = counted - (Number(x.received) - Number(x.spent));
-      return diff === 0 ? 'Day closed. The cash matches.' : `Day closed. Cash is ${diff > 0 ? 'over' : 'short'} by LKR ${(Math.abs(diff) / 100).toLocaleString('en-LK', { minimumFractionDigits: 2 })}.`;
+      return diff === 0 ? 'Day closed. The cash matches.' : { warn: `Day closed. Cash is ${diff > 0 ? 'over' : 'short'} by LKR ${(Math.abs(diff) / 100).toLocaleString('en-LK', { minimumFractionDigits: 2 })}.` };
     });
   });
 }

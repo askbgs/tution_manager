@@ -4,7 +4,8 @@ export const DEFAULTS = {
   signup_mode: 'open',          // open | invite | closed
   invite_code: '',
   trial_days: '14',
-  billing_note: '',
+  billing_note: '',             // payment instructions in English, one point per line
+  billing_note_ta: '',          // the same in Tamil, shown when the app is in Tamil
   support_contact: '',
   announcement: '',
   n8n_url: '',
@@ -24,4 +25,10 @@ export async function getSettings(): Promise<Settings> {
   if (!out.n8n_notify_url && process.env.N8N_NOTIFY_URL) out.n8n_notify_url = process.env.N8N_NOTIFY_URL;
   if (!out.n8n_activation_url && process.env.N8N_ACTIVATION_URL) out.n8n_activation_url = process.env.N8N_ACTIVATION_URL;
   return out;
+}
+
+/** Payment instructions as a list of points: one per line, or "1. … 2. …" written on one line. Number and bullet marks are removed. */
+export function notePoints(text: string) {
+  return text.replace(/\r/g, '').split('\n').flatMap((l) => l.split(/\s+(?=\d{1,2}[.)]\s)/))
+    .map((l) => l.replace(/^\s*(?:\d{1,2}[.)]|[-•*–])\s*/, '').trim()).filter(Boolean);
 }

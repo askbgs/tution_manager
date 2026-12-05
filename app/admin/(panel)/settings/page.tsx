@@ -21,7 +21,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         </div></fieldset>
       <fieldset className="card"><legend><span className="lico"><Icon name="wallet" /></span><span><b>Billing and support</b><small>Shown to owners on the Plan &amp; billing page</small></span></legend>
         <div className="fgrid">
-          <Field label="Payment instructions" hint="Bank name, account number, where to send the slip"><textarea name="billing_note" rows={3} defaultValue={cfg.billing_note} /></Field>
+          <Field label="Payment instructions (English)" hint="One point per line. Owners see them as a bullet list"><textarea name="billing_note" rows={6} defaultValue={cfg.billing_note} placeholder={'Choose your plan on the Plan & billing page\nTransfer the exact amount to our bank account\n...'} /></Field>
+          <Field label="Payment instructions (Tamil)" hint="Shown when the owner's app is in Tamil. If empty, the English ones are shown"><textarea name="billing_note_ta" rows={6} lang="ta" defaultValue={cfg.billing_note_ta} /></Field>
           <Field label="Support contact" hint="For example WhatsApp 077 123 4567"><input name="support_contact" defaultValue={cfg.support_contact} /></Field>
           <Field label="Bank details" hint="Shown on the pay page and in payment messages"><textarea name="bank_details" rows={4} defaultValue={cfg.bank_details} placeholder={'Bank: ...\nBranch: ...\nAccount name: ...\nAccount number: ...'} /></Field>
           <Field label="Online payment link" hint="Optional, for example a PayHere payment link"><input name="online_payment_url" type="url" defaultValue={cfg.online_payment_url} /></Field>

@@ -4,14 +4,14 @@ import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { loadStatus, PAID, PLANS, priceText, usage } from '@/lib/plans';
 import { requestPlan } from '../../actions';
-import { getSettings } from '@/lib/settings';
+import { getSettings, notePoints } from '@/lib/settings';
 import Link from 'next/link';
 import { STATUS, periodText } from '@/lib/payments';
 import { money } from '@/lib/util';
 import { Icon } from '../../icons';
 import { Notice, PageHead, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  const u = await requireUser({ allowEnded: true }), { t } = await getT(), cfg = await getSettings();
+  const u = await requireUser({ allowEnded: true }), { t, lang } = await getT(), cfg = await getSettings();
   const { s, use, req } = await tenant(u.institute_id, async (q) => ({ s: await loadStatus(q, u.institute_id), use: await usage(q, u.institute_id),
     req: (await q("SELECT * FROM plan_request WHERE status IN ('requested','sent','slip_received','rejected') ORDER BY id DESC LIMIT 1"))[0] }));
   const meters: [string, string, number, number | null][] = [['users', t('Active students'), use.students, s.plan.students], ['user', t('Staff logins'), use.staff, s.plan.staff], ['send', t('SMS units this month'), use.sms, s.plan.sms]];
@@ -54,7 +54,9 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         {!fits && !cur && <small className="muted">{t('You have more students or staff than this plan allows')}</small>}
       </div>; })}</div>
     <section className="card paynote"><span className="lico"><Icon name="wallet" /></span><div><b>{t('How payment works')}</b>
-      <p className="muted">{cfg.billing_note || t('After you choose a plan, we contact you with bank transfer details. Your plan is activated as soon as payment is received.')}</p>
+      {(() => { const pts = notePoints((lang === 'ta' && cfg.billing_note_ta.trim()) || cfg.billing_note);
+        return pts.length ? <ol className="paysteps">{pts.map((x, i) => <li key={i}>{x}</li>)}</ol>
+          : <p className="muted">{t('After you choose a plan, we contact you with bank transfer details. Your plan is activated as soon as payment is received.')}</p>; })()}
       {cfg.support_contact && <p className="muted">{t('Questions')}: <b>{cfg.support_contact}</b></p>}
       <p className="muted">{t('Pay yearly and get 12 months for the price of 10. A one-time setup fee of LKR 5,000 covers data import and training, and is waived on yearly plans.')}</p></div></section></>;
 }

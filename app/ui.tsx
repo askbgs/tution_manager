@@ -1,8 +1,11 @@
+import { Toast } from './toast';
 import Link from 'next/link';
 import { Icon } from './icons';
 export type SP = Promise<Record<string, string | undefined>>;
+/** Result of the last action (?ok= / ?err= / ?warn=), shown as a toast. */
 export function Notice({ sp }: { sp: Record<string, string | undefined> }) {
-  return <>{sp.ok && <p className="note ok" role="status">{sp.ok}</p>}{sp.err && <p className="note err" role="alert">{sp.err}</p>}</>;
+  if (!sp.ok && !sp.err && !sp.warn) return null;
+  return <div className="toasts">{sp.err && <Toast key={'e' + sp.err} tone="err" msg={sp.err} />}{sp.warn && <Toast key={'w' + sp.warn} tone="warn" msg={sp.warn} />}{sp.ok && <Toast key={'o' + sp.ok} tone="ok" msg={sp.ok} />}</div>;
 }
 export function Table({ head, rows, empty }: { head: string[]; rows: React.ReactNode[][]; empty: string }) {
   if (!rows.length) return <div className="card empty">{empty}</div>;

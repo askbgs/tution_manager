@@ -726,3 +726,27 @@ form.monthnav input{flex:1 1 auto;min-width:0}form.monthnav button{flex:none}
 form.monthnav{min-width:0;max-width:100%}
 .phead-actions>form.monthnav>button{width:auto;flex:none}
 .plan li.off{color:var(--muted);text-decoration:line-through;opacity:.7}.plan li.off svg{color:var(--muted)}
+.paysteps{margin:10px 0 6px;padding:0;list-style:none;counter-reset:ps;display:flex;flex-direction:column;gap:8px}
+.paysteps li{counter-increment:ps;position:relative;padding-left:34px;font-size:14px;line-height:1.55;color:var(--ink)}
+.paysteps li::before{content:counter(ps);position:absolute;left:0;top:0;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:700;background:var(--brand-soft);color:var(--brand)}
+.paynote>div{flex:1;min-width:0}
+
+/* toasts: results of actions */
+.toasts{position:fixed;top:16px;right:16px;z-index:300;display:flex;flex-direction:column;gap:10px;width:min(400px,calc(100vw - 24px));pointer-events:none}
+.note.toast{pointer-events:auto;position:relative;overflow:hidden;margin:0;display:flex;align-items:flex-start;gap:10px;padding:13px 12px 15px 14px;border-radius:14px;
+  background:var(--card);color:var(--ink);border:1px solid var(--line);border-left:4px solid var(--tone);box-shadow:0 12px 32px rgba(15,23,42,.18),0 2px 6px rgba(15,23,42,.08);
+  font-size:14px;line-height:1.45;animation:toastin .35s cubic-bezier(.2,.9,.3,1.2) both;transition:opacity .3s,transform .3s}
+.note.toast.ok{--tone:#16a34a}.note.toast.err{--tone:#dc2626}.note.toast.warn{--tone:#d97706}
+.toast .tico{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--tone) 14%,transparent);color:var(--tone)}
+.toast .tico svg{width:16px;height:16px}
+.toast .tmsg{flex:1;min-width:0;padding-top:3px;overflow-wrap:anywhere}
+.toast .tclose{flex:none;background:none;border:0;padding:4px;margin:-2px -2px 0 0;color:var(--muted);cursor:pointer;border-radius:8px;width:auto;min-height:0;box-shadow:none}
+.toast .tclose:hover{background:var(--line);color:var(--ink)}.toast .tclose svg{width:16px;height:16px}
+.toast .tlife{position:absolute;left:0;bottom:0;height:3px;width:100%;background:var(--tone);opacity:.55;transform-origin:left;animation:toastlife linear forwards}
+.toast.paused .tlife{animation-play-state:paused}
+.note.toast.out{opacity:0;transform:translateX(24px);pointer-events:none}
+@keyframes toastin{from{opacity:0;transform:translateY(-12px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes toastlife{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media (max-width:640px){.toasts{left:12px;right:12px;top:10px;width:auto}.note.toast.out{transform:translateY(-16px)}}
+@media (prefers-color-scheme:dark){.note.toast{box-shadow:0 12px 32px rgba(0,0,0,.5)}.note.toast.ok{--tone:#4ade80}.note.toast.err{--tone:#f87171}.note.toast.warn{--tone:#fbbf24}}
+@media (prefers-reduced-motion:reduce){.note.toast{animation:none}.toast .tlife{display:none}}

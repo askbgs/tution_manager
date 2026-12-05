@@ -373,6 +373,17 @@ with sync_playwright() as p:
     check('Account activated' in submit(ad, ad.get_by_role('button', name='Activate now')), 'admin can activate an account by hand')
     tp.goto(B + '/'); check(tp.url.rstrip('/') == B and 'Third Institute' in tp.inner_text('.shell'), 'the client can use the app after admin activation'); tp.context.close()
     ad.goto(B + '/admin/clients?f=requested'); check(ad.locator('.prow').count() == 1 and 'Trinco Science Academy' in ad.inner_text('.plist'), 'client filter: plan requests')
+    # Payment instructions: a numbered list, in the owner's language
+    ad.goto(B + '/admin/settings')
+    ad.fill('[name=billing_note]', '1. Choose your plan. 2. Transfer the exact amount. 3. Upload the slip.')
+    ad.fill('[name=billing_note_ta]', 'திட்டத்தைத் தெரிவு செய்யுங்கள்\nதொகையைச் செலுத்துங்கள்\n\n- சீட்டைப் பதிவேற்றுங்கள்')
+    submit(ad, ad.get_by_role('button', name='Save settings'))
+    bp.context.add_cookies([{'name': 'lang', 'value': 'en', 'url': B}]); bp.goto(B + '/billing')
+    check(bp.locator('.paysteps li').all_inner_texts() == ['Choose your plan.', 'Transfer the exact amount.', 'Upload the slip.'], f'payment instructions show as steps: {bp.locator(".paysteps li").all_inner_texts()}')
+    bp.context.add_cookies([{'name': 'lang', 'value': 'ta', 'url': B}]); bp.goto(B + '/billing')
+    check(bp.locator('.paysteps li').all_inner_texts() == ['திட்டத்தைத் தெரிவு செய்யுங்கள்', 'தொகையைச் செலுத்துங்கள்', 'சீட்டைப் பதிவேற்றுங்கள்'], 'in Tamil the Tamil payment instructions show')
+    shot(bp, 'billing-ta')
+    bp.context.add_cookies([{'name': 'lang', 'value': 'en', 'url': B}]); ad.goto(B + '/admin/clients?f=requested')
     # Expenses and profit come with the free trial and the Centre plan only
     a.goto(B + '/'); check(a.locator('nav a[href="/profit"]').count() >= 1 and a.locator('nav a[href="/expenses"]').count() >= 1, 'the free trial has expenses and profit & loss')
     bp.goto(B + '/'); check(bp.locator('nav a[href="/expenses"]').count() == 0 and bp.locator('nav a[href="/profit"]').count() == 0, 'the Teacher plan has no expenses or profit menus')
@@ -471,6 +482,8 @@ with sync_playwright() as p:
     a.goto(B + '/expenses'); check('future' in add_exp(a, 'Electricity & water', '450', day=tomorrow), 'an expense cannot be dated in the future')
     a.goto(B + '/expenses'); check('must be a photo' in add_exp(a, 'Electricity & water', '450', file={'name': 'x.png', 'mimeType': 'image/png', 'buffer': b'not really a picture'}), 'a bill file must really be a photo or PDF')
     a.goto(B + '/expenses'); check('Expense saved' in add_exp(a, 'Electricity & water', '450', 'CEB', file=PNG), 'owner records an expense with a bill photo')
+    check('ok=' not in a.url and a.locator('.toast.ok').count() == 1, 'results show as a toast and leave the address clean')
+    a.locator('.toast .tclose').click(); a.wait_for_timeout(400); check('out' in a.locator('.toast').get_attribute('class'), 'a toast can be closed')
     bill = a.locator('.explist a[href$="/bill"]').first.get_attribute('href'); r = a.request.get(B + bill)
     check(r.status == 200 and r.headers['content-type'] == 'image/png', f'the bill photo opens: {r.status}')
     last = (datetime.date.today().replace(day=1) - datetime.timedelta(days=1)); lm = last.strftime('%Y-%m')
@@ -495,6 +508,7 @@ with sync_playwright() as p:
     counted = exp_cash - 100 if exp_cash >= 100 else exp_cash + 100
     a.fill('[name=counted]', f'{counted:.2f}'); r = submit(a, a.get_by_role('button', name='Close the day'))
     check(('short by LKR 100.00' if exp_cash >= 100 else 'over by LKR 100.00') in r, f'day-end shows the cash short or over: {r}')
+    check(a.locator('.toast.warn').count() == 1, 'cash short or over shows as a warning')
     check(a.locator('.cashlist li').count() == 1 and '100.00' in a.inner_text('.cashlist'), 'day-end history'); shot(a, 'cash')
     # Staff with "record expenses" only: no categories, monthly expenses, voiding or profit
     tch.goto(B + '/expenses'); check(tch.locator('[name=new_category]').count() == 0 and tch.locator('[name=repeat]').count() == 0 and tch.locator('.evoid').count() == 0 and tch.locator('.expmanage').count() == 0, 'a cashier records expenses but cannot manage them')
