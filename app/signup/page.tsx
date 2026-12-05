@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Submit } from '../submit';
 import { getT } from '@/lib/i18n';
 import { DISTRICTS } from '@/lib/util';
 import { getSettings } from '@/lib/settings';
@@ -26,6 +27,6 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       </div>
       <p className="hint small">{t('We will send an activation code to this email and mobile number.')}</p>
       <Field label={t('Password')}><input name="password" type="password" minLength={8} required autoComplete="new-password" placeholder="8+ characters" /></Field>
-      <button>{t('Create account')}</button></form>}
+      <Submit label={t('Create account')} busy={t('Creating your account…')} /></form>}
     <p className="switch">{t('Already have an account?')} <Link href="/login">{t('Sign in')}</Link></p></AuthShell>;
 }

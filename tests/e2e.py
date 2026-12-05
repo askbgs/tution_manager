@@ -43,6 +43,13 @@ with sync_playwright() as p:
         pg.click('main form button'); pg.wait_for_url('**/activate**')
         if act: activate(pg, mail)
         return pg
+    def slow_click_shows_progress(path, fill, button_text, busy_text):
+        ctx = br.new_context(viewport={'width': 390, 'height': 800}); pg = ctx.new_page(); pg.goto(B + path); fill(pg)
+        cdp = ctx.new_cdp_session(pg); cdp.send('Network.enable'); cdp.send('Network.emulateNetworkConditions', {'offline': False, 'latency': 1500, 'downloadThroughput': -1, 'uploadThroughput': -1})
+        pg.get_by_role('button', name=button_text).click()
+        pg.wait_for_selector('.topbar', timeout=3000); b = pg.locator('button.busy')
+        ok = b.count() == 1 and b.is_disabled() and busy_text in b.inner_text() and pg.locator('button.busy .spin').count() == 1
+        ctx.close(); return ok
     def submit(pg, locator):
         with pg.expect_response(lambda r: r.request.method == 'POST'): locator.click()
         pg.wait_for_load_state('networkidle'); pg.wait_for_timeout(200)
@@ -62,6 +69,11 @@ with sync_playwright() as p:
     check('must contain letters' in try_signup(inst='12345'), 'institute name without letters is refused')
     check('did you mean a@gmail.com' in try_signup(mail='a@gmial.com'), 'common email typo is caught')
     check('valid email' in try_signup(mail='a@test'), 'bad email is refused')
+    def fill_signup(pg):
+        pg.fill('[name=institute]', 'Slow Net Academy'); pg.fill('[name=name]', 'Owner'); pg.fill('[name=email]', 'a@gmial.com'); pg.fill('[name=mobile]', '077 123 4567'); pg.fill('[name=password]', 'secret-pass-1')
+    check(slow_click_shows_progress('/signup', fill_signup, 'Create account', 'Creating your account'), 'sign-up shows a spinner and progress bar while creating the account')
+    def fill_login(pg): pg.fill('[name=email]', 'nobody@test.lk'); pg.fill('[name=password]', 'wrong-pass-123')
+    check(slow_click_shows_progress('/login', fill_login, 'Sign in', 'Signing in'), 'sign-in shows a spinner and progress bar while signing in')
     check('mobile number' in try_signup(mob='026 222 1234'), 'a landline is refused for the activation SMS')
     check(v.input_value('[name=institute]') == 'Trinco Science Academy' and v.input_value('[name=mobile]') == '026 222 1234' and v.input_value('[name=password]') == '', 'typed details are kept after an error (not the password)')
     v.close()

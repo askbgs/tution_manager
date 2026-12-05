@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { Submit } from '../submit';
 import { currentUser } from '@/lib/auth';
 import { system } from '@/lib/db';
 import { getT } from '@/lib/i18n';
@@ -26,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <label className="field"><span>{t('Activation code')}</span>
         <input name="code" className="otp" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} placeholder="000000" aria-describedby="code-hint" autoFocus /></label>
       <small id="code-hint" className="hint">{t('The code works for 15 minutes.')} {a?.expired ? t('This code has expired. Send a new code.') : a && a.attempts >= MAX_TRIES ? t('Too many wrong codes. Send a new code.') : ''}</small>
-      <button><Icon name="check" />{t('Activate')}</button>
+      <Submit icon="check" label={t('Activate')} busy={t('Activating…')} />
     </form>
     <form action={resendActivation} className="resend">
       <span className="muted small">{t("Didn't get it?")}</span>
@@ -38,7 +39,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <form action={changeActivationContact} className="aform">
         <label className="field"><span>{t('Email')}</span><input name="email" type="email" required defaultValue={u.email} autoComplete="email" /></label>
         <label className="field"><span>{t('Mobile number')}</span><input name="mobile" type="tel" required inputMode="tel" pattern="[0-9 +()-]{9,16}" defaultValue={a?.mobile ? localPhone(a.mobile) : ''} autoComplete="tel" /></label>
-        <button className="secondary">{t('Save and send a new code')}</button>
+        <Submit className="secondary" label={t('Save and send a new code')} busy={t('Sending…')} />
       </form>
     </details>
     <form action={logout} className="switch"><button className="linkbtn">{t('Sign out')}</button></form>

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Submit } from '../submit';
 import { getT } from '@/lib/i18n';
 import { login } from '../actions';
 import { AuthShell } from '../auth-shell';
@@ -9,6 +10,6 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     <form action={login} className="aform">
       <Field label={t('Email')}><input name="email" type="email" autoComplete="email" placeholder="you@example.com" required /></Field>
       <Field label={t('Password')}><input name="password" type="password" autoComplete="current-password" placeholder="••••••••" required /></Field>
-      <button>{t('Sign in')}</button></form>
+      <Submit label={t('Sign in')} busy={t('Signing in…')} /></form>
     <p className="switch">{t('New here?')} <Link href="/signup">{t('Create account')}</Link></p></AuthShell>;
 }

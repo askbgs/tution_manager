@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { Submit } from '../../submit';
 import { getT } from '@/lib/i18n';
 import { maskPhone } from '@/lib/activation';
 import { RESEND_SECONDS } from '@/lib/mfa';
@@ -19,14 +20,14 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     <form action={verifyLogin} className="aform">
       <label className="field"><span>{sms ? t('SMS code') : t('Authenticator code')}</span>
         <input name="code" className="otp" required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} placeholder="000000" autoFocus /></label>
-      <button><Icon name="shield" />{t('Verify and sign in')}</button>
+      <Submit icon="shield" label={t('Verify and sign in')} busy={t('Checking…')} />
     </form>
     {sms && <form action={resendLoginCode} className="resend"><span className="muted small">{t("Didn't get it?")}</span><ResendButton wait={wait} label={t('Send a new code')} /></form>}
     <details className="fixcontact">
       <summary>{t('Lost your phone? Use a recovery code')}</summary>
       <form action={verifyLogin} className="aform">
         <label className="field"><span>{t('Recovery code')}</span><input name="recovery" required autoComplete="off" placeholder="abcd-efgh" maxLength={20} /></label>
-        <button className="secondary">{t('Sign in with recovery code')}</button>
+        <Submit className="secondary" label={t('Sign in with recovery code')} busy={t('Checking…')} />
       </form>
     </details>
     <form action={cancelLogin} className="switch"><button className="linkbtn">{t('Back to sign in')}</button></form>

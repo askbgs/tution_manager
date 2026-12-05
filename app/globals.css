@@ -793,3 +793,15 @@ form.monthnav{min-width:0;max-width:100%}
 .croster .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cfees dd{white-space:normal;font-size:13px}
 button.danger{background:#dc2626;border-color:#dc2626;color:#fff}button.danger:hover{background:#b91c1c}.delclient{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.delclient summary{list-style:none;cursor:pointer;font-size:13.5px}.delclient summary::-webkit-details-marker{display:none}.delclient[open] .stackform{margin-top:10px}
+
+/* sending a form: spinner on the button and a bar at the top of the page */
+button.busy{cursor:progress;opacity:.92}
+button:disabled.busy{opacity:.92}
+.spin{width:16px;height:16px;flex:none;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;animation:spin .7s linear infinite;display:inline-block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.topbar{position:fixed;top:0;left:0;right:0;height:3px;z-index:400;overflow:hidden;background:color-mix(in srgb,var(--brand) 18%,transparent)}
+.topbar::before{content:"";position:absolute;inset:0 auto 0 0;width:40%;background:linear-gradient(90deg,var(--brand),#38bdf8);border-radius:0 3px 3px 0;animation:topbar 1.1s ease-in-out infinite}
+@keyframes topbar{0%{transform:translateX(-100%)}100%{transform:translateX(250%)}}
+.aform fieldset:disabled{opacity:.7}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:2s}.topbar::before{animation-duration:2.5s}}
+button .spin{margin-right:8px;vertical-align:-3px}
