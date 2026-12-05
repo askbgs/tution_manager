@@ -445,6 +445,76 @@ with sync_playwright() as p:
     bp.goto(B + '/billing'); check(bp.locator('.reqcard').count() == 0 and code2 not in bp.inner_text('main'), 'client no longer sees the deleted request')
     ad.goto(B + '/admin/payments?f=approved'); ad.locator('.prow', has_text=code).click(); ad.wait_for_selector('.hero')
     check(ad.locator('[name=confirm]').count() == 0 and 'cannot be deleted' in ad.inner_text('main'), 'approved requests cannot be deleted')
+
+    # ---- Two-step sign-in (authenticator app and SMS), with the Third Institute owner ----
+    import hmac as _hmac, hashlib, base64, struct, time as _time
+    def totp(key, step=None):
+        step = int(_time.time() // 30) if step is None else step
+        h = _hmac.new(base64.b32decode(key), struct.pack('>Q', step), hashlib.sha1).digest(); o = h[-1] & 15
+        return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 1000000)
+    def sign_in(pg, mail='c@test.lk', pw='secret-pass-1'):
+        pg.goto(B + '/login'); pg.fill('[name=email]', mail); pg.fill('[name=password]', pw)
+        with pg.expect_navigation(): pg.click('main form button')
+        pg.wait_for_load_state('networkidle')
+    def code_in(pg, code, field='code'):
+        pg.fill(f'[name={field}]', code)
+        with pg.expect_navigation(): pg.locator(f'form:has([name={field}]) button').first.click()
+        pg.wait_for_load_state('networkidle')
+    m1 = br.new_context(viewport={'width': 1280, 'height': 860}).new_page(); sign_in(m1)
+    m2 = br.new_context(viewport={'width': 1280, 'height': 860}).new_page(); sign_in(m2)   # a second browser, signed in before
+    m1.goto(B + '/profile'); check('Off' in m1.inner_text('#two-step'), 'two-step sign-in starts off')
+    with m1.expect_navigation(): m1.get_by_role('button', name=re.compile('Authenticator app')).click()
+    key = m1.inner_text('code.tskey').replace(' ', '')
+    check(m1.locator('img.tsqr').count() == 1 and len(key) == 32, 'authenticator set-up shows a QR code and the key')
+    code_in(m1, '000000' if totp(key) != '000000' else '111111'); check('not right' in m1.inner_text('.note.err'), 'a wrong set-up code is refused')
+    setup_step = int(_time.time() // 30); code_in(m1, totp(key, setup_step))
+    codes = m1.locator('.rcodes code').all_inner_texts()
+    check(len(codes) == 8 and all(re.fullmatch(r'[a-z0-9]{4}-[a-z0-9]{4}', c) for c in codes), 'turning it on shows 8 recovery codes')
+    with m1.expect_navigation(): m1.get_by_role('button', name="I've saved them").click()
+    check('On' in m1.inner_text('#two-step') and '8 recovery codes left' in m1.inner_text('#two-step') and 'authenticator app' in m1.inner_text('#two-step'), 'profile shows two-step sign-in on')
+    m1.goto(B + '/profile/two-step?done=1'); check(m1.locator('.rcodes').count() == 0, 'recovery codes are not shown again')
+    m2.goto(B + '/students'); check('/login' in m2.url, 'turning it on signs out other browsers')
+    m1.goto(B + '/students'); check('/students' in m1.url, 'this browser stays signed in')
+    sign_in(m2); check('/login/verify' in m2.url and 'authenticator app' in m2.inner_text('main'), 'after the password, the authenticator code is asked')
+    m2.goto(B + '/students'); check('/login' in m2.url and '/verify' not in m2.url, 'the app stays closed until the code is entered')
+    sign_in(m2); code_in(m2, '123456' if totp(key) != '123456' else '654321'); check('4 tries left' in m2.inner_text('.note.err'), 'a wrong sign-in code is refused and counted')
+    good = totp(key, setup_step + 1); code_in(m2, good); check(m2.url.rstrip('/').split('?')[0] == B, 'the right authenticator code signs in')
+    m3 = br.new_context().new_page(); sign_in(m3); code_in(m3, good)
+    check('/login/verify' in m3.url and 'not right' in m3.inner_text('.note.err'), 'an authenticator code cannot be used twice')
+    m3.locator('.fixcontact summary').click(); code_in(m3, codes[0].upper(), 'recovery')
+    check(m3.url.split('?')[0].rstrip('/') == B and '7 left' in m3.inner_text('.note'), 'a recovery code signs in once (7 left)')
+    m4 = br.new_context().new_page(); sign_in(m4); m4.locator('.fixcontact summary').click(); code_in(m4, codes[0], 'recovery')
+    check('/login/verify' in m4.url, 'a used recovery code is refused')
+    for i in range(4): code_in(m4, '00000' + str(i))
+    check('/login' in m4.url and '/verify' not in m4.url and 'Too many wrong codes' in m4.inner_text('.note.err'), 'after 5 wrong codes the password is needed again')
+    m1.goto(B + '/profile'); m1.fill('form:has-text("Turn off two-step") [name=password]', 'wrong-pass-1')
+    with m1.expect_navigation(): m1.locator('form:has-text("Turn off two-step") button').click()
+    check('password is not right' in m1.inner_text('.note.err'), 'turning it off needs the password')
+    m1.fill('form:has-text("Turn off two-step") [name=password]', 'secret-pass-1')
+    with m1.expect_navigation(): m1.locator('form:has-text("Turn off two-step") button').click()
+    check('Two-step sign-in is off' in m1.inner_text('.note') and 'Off' in m1.inner_text('#two-step'), 'two-step sign-in turned off with the password')
+    # SMS
+    m1.goto(B + '/profile'); m1.get_by_role('link', name=re.compile('SMS code')).click(); m1.wait_for_url('**/two-step?method=sms')
+    m1.fill('[name=phone]', '075 987 6543')
+    with m1.expect_navigation(): m1.get_by_role('button', name='Send code').click()
+    sent = [h for h in HOOK if h.get('kind') == 'mfa_setup'][-1]
+    check(sent['channels'] == ['sms'] and sent['phone'] == '94759876543' and sent['auth'] == 'Bearer ' + KEY, 'set-up code sent by SMS through n8n')
+    code_in(m1, sent['code']); check(m1.locator('.rcodes code').count() == 8, 'SMS two-step sign-in turned on')
+    with m1.expect_navigation(): m1.get_by_role('button', name="I've saved them").click()
+    check('Codes by SMS to +94 75 ••• 6543' in m1.inner_text('#two-step'), 'profile shows SMS codes to the masked number')
+    m5 = br.new_context().new_page(); n = len(HOOK); sign_in(m5)
+    login_sms = [h for h in HOOK[n:] if h.get('kind') == 'mfa_login']
+    check(len(login_sms) == 1 and login_sms[0]['phone'] == '94759876543' and 'sign-in code' in login_sms[0]['text'], 'signing in sends a code by SMS')
+    check(m5.locator('form.resend button[disabled]').count() == 1, 'a new SMS code has to wait')
+    code_in(m5, login_sms[0]['code']); check(m5.url.split('?')[0].rstrip('/') == B, 'the SMS code signs in')
+    # Admin can turn it off for someone who lost their phone
+    ad.goto(B + '/admin/clients?q=Third'); ad.locator('.prow').first.click(); ad.wait_for_selector('.hero')
+    check('2-step · SMS' in ad.inner_text('main'), 'admin sees who uses two-step sign-in')
+    ad.fill('.mfareset [name=reason]', 'Owner called from the registered number')
+    check('Two-step sign-in turned off for c@test.lk' in submit(ad, ad.locator('.mfareset button')), 'admin turns off two-step sign-in')
+    m5.goto(B + '/students'); check('/login' in m5.url, 'the reset signs the user out everywhere')
+    sign_in(m5); check(m5.url.split('?')[0].rstrip('/') == B, 'after the reset the password alone signs in')
+    for pg in (m1, m2, m3, m4, m5): pg.context.close()
     ad.set_viewport_size({'width': 390, 'height': 820})
     for path in ['/admin', '/admin/clients', cl.replace(B, ''), '/admin/automation', '/admin/settings', '/admin/payments', '/admin/payments?f=closed', '/admin/payments?f=approved', '/pay/' + code]:
         ad.goto(B + path); wide = ad.evaluate(OVERFLOW); check(not wide, f'admin page fits a phone: {path} {wide}')

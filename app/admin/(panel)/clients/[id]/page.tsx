@@ -4,7 +4,7 @@ import { system, tenant } from '@/lib/db';
 import { addDays, PAID, PLANS, usage } from '@/lib/plans';
 import { getSettings } from '@/lib/settings';
 import { money, today } from '@/lib/util';
-import { adminActivate, adminNote, adminResetPassword, adminActivateAccount, adminSuspend, adminTrial } from '../../../actions';
+import { adminActivate, adminNote, adminResetPassword, adminResetMfa, adminActivateAccount, adminSuspend, adminTrial } from '../../../actions';
 import { ResetPassword } from '../../../reset-password';
 import { Icon } from '../../../../icons';
 import { Field, Kpi, Notice, type SP } from '../../../../ui';
@@ -14,7 +14,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const id = Number((await params).id) || 0;
   const d = await system(async (q) => ({
     i: (await q('SELECT * FROM institute WHERE id=$1', [id]))[0],
-    users: await q('SELECT id, name, email, role, active, last_login_at FROM app_user WHERE institute_id=$1 ORDER BY role DESC, id', [id]),
+    users: await q('SELECT u.id, u.name, u.email, u.role, u.active, u.last_login_at, m.method AS mfa FROM app_user u LEFT JOIN user_mfa m ON m.user_id=u.id AND m.method IS NOT NULL WHERE u.institute_id=$1 ORDER BY u.role DESC, u.id', [id]),
     bills: await q('SELECT b.*, a.name AS admin FROM billing_record b LEFT JOIN platform_admin a ON a.id=b.admin_id WHERE b.institute_id=$1 ORDER BY b.id DESC', [id]),
     reqs: await q('SELECT * FROM plan_request WHERE institute_id=$1 ORDER BY id DESC LIMIT 10', [id]),
     logs: await q('SELECT l.*, a.name AS admin FROM admin_log l LEFT JOIN platform_admin a ON a.id=l.admin_id WHERE l.institute_id=$1 ORDER BY l.id DESC LIMIT 20', [id]),
@@ -67,7 +67,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         <span className="rmeta"><span className={`badge ${STATUS[r.status][1]}`}>{STATUS[r.status][0]}</span></span><small className="muted">{day(r.created_at)}</small></li>)}</ul></section>}
     <section className="card"><div className="card-head"><h2>Team</h2><small className="muted">Reset gives a temporary password to share privately</small></div>
       <ul className="roster">{d.users.map((u) => <li key={u.id} className={u.active ? '' : 'dim'}><span className="who"><span className="avatar sm">{u.name.split(/\s+/).map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()}</span><span><b>{u.name}</b><small>{u.email} · last login {when(u.last_login_at)}</small></span></span>
-        <span className="rmeta"><span className={`badge ${u.role === 'owner' ? 'info' : ''}`}>{u.role}</span>{!u.active && <span className="badge bad">disabled</span>}</span><ResetPassword userId={u.id} action={adminResetPassword} /></li>)}</ul></section>
+        <span className="rmeta"><span className={`badge ${u.role === 'owner' ? 'info' : ''}`}>{u.role}</span>{!u.active && <span className="badge bad">disabled</span>}{u.mfa && <span className="badge good" title={u.mfa === 'sms' ? 'SMS codes' : 'Authenticator app'}>2-step · {u.mfa === 'sms' ? 'SMS' : 'app'}</span>}</span><ResetPassword userId={u.id} action={adminResetPassword} />
+          {u.mfa && <form action={adminResetMfa} className="row mfareset"><input type="hidden" name="id" value={id} /><input type="hidden" name="user_id" value={u.id} />
+            <input name="reason" placeholder="How you checked who they are" maxLength={200} aria-label={`Reason for ${u.email}`} /><button className="secondary sm">Turn off 2-step</button></form>}</li>)}</ul></section>
     <div className="two-col">
       <section className="card"><div className="card-head"><h2>Payments received</h2></div>
         {d.bills.length === 0 ? <p className="muted">No payments recorded yet.</p> : <ul className="roster">{d.bills.map((b) => <li key={b.id}><span className="who"><span><b>{money(b.amount_cents)} · {PLANS[b.plan as keyof typeof PLANS]?.name} × {b.months}</b><small>{b.method}{b.reference ? ` · ${b.reference}` : ''} · until {b.paid_until}</small></span></span><small className="muted">{day(b.created_at)}</small><span /></li>)}</ul>}</section>

@@ -72,6 +72,23 @@ export async function adminActivateAccount(f: FormData) {
     return 'Account activated. The client can use the app now.';
   }, opts);
 }
+/** For a user who lost their phone and recovery codes: turns off their two-step sign-in (logged). They sign in with the password and can set it up again. */
+export async function adminResetMfa(f: FormData) {
+  const a = await requireAdmin(), id = Number(str(f, 'id')), userId = Number(str(f, 'user_id'));
+  await done(`/admin/clients/${id}`, async () => {
+    const r = await system(async (q) => {
+      const [u] = await q('SELECT email FROM app_user WHERE id=$1 AND institute_id=$2', [userId, id]);
+      if (!u) throw new UserError('User not found');
+      const gone = await q('DELETE FROM user_mfa WHERE user_id=$1 AND method IS NOT NULL RETURNING user_id', [userId]);
+      await q('DELETE FROM mfa_recovery WHERE user_id=$1', [userId]); await q('DELETE FROM login_challenge WHERE user_id=$1', [userId]);
+      await q('UPDATE app_user SET session_version=session_version+1 WHERE id=$1', [userId]);
+      if (gone.length) await log(q, a.id, id, 'Two-step sign-in turned off', `${u.email}${str(f, 'reason') ? ' · ' + str(f, 'reason').slice(0, 200) : ''}`);
+      return { email: u.email, gone: gone.length };
+    });
+    if (!r.gone) throw new UserError('This user does not use two-step sign-in');
+    return `Two-step sign-in turned off for ${r.email}. They can sign in with their password and set it up again.`;
+  }, opts);
+}
 export async function adminNote(f: FormData) {
   const a = await requireAdmin(), id = Number(str(f, 'id'));
   await done(`/admin/clients/${id}`, async () => {

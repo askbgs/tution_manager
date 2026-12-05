@@ -32,7 +32,7 @@ export async function sendActivationCode(q: Q, instituteId: number, opts: { rese
     ON CONFLICT (institute_id) DO UPDATE SET code_hash=EXCLUDED.code_hash, expires_at=EXCLUDED.expires_at, attempts=0, last_sent_at=now(), window_start=EXCLUDED.window_start, sends_in_window=EXCLUDED.sends_in_window`,
     [instituteId, hash(instituteId, code), CODE_MINUTES, windowStart, sends]);
   const text = `Your Tuition Class Manager activation code is ${code}. It expires in ${CODE_MINUTES} minutes. If you did not sign up for ${i.name}, ignore this message.`;
-  const via = await postActivation(cfg.n8n_activation_url || cfg.n8n_notify_url, {
+  const via = await postCode(cfg.n8n_activation_url || cfg.n8n_notify_url, {
     kind: 'activation', code, institute: i.name, owner: i.owner, minutes: CODE_MINUTES,
     channels: wanted.filter((c) => (c === 'email' && i.email) || ((c === 'sms' || c === 'whatsapp') && i.mobile)),
     email: i.email, phone: i.mobile?.replace(/^\+/, ''), subject: `${code} is your Tuition Class Manager activation code`, text });
@@ -40,9 +40,9 @@ export async function sendActivationCode(q: Q, instituteId: number, opts: { rese
   return { via, email: i.email as string, mobile: i.mobile as string | null };
 }
 
-/** Sends the code to the n8n "activation codes" workflow (webhook tcm-activation), authorised with AUTOMATION_KEY. */
-async function postActivation(url: string, body: { channels: string[] } & Record<string, unknown>) {
-  if (!url) throw new UserError('Activation codes are not set up yet (no n8n activation webhook in the admin Settings). Please contact support.');
+/** Sends a code to the n8n "activation codes" workflow (webhook tcm-activation), authorised with AUTOMATION_KEY. */
+export async function postCode(url: string, body: { channels: string[] } & Record<string, unknown>) {
+  if (!url) throw new UserError('Codes cannot be sent yet (no n8n code webhook in the admin Settings). Please contact support.');
   if (!body.channels.length) throw new UserError('There is no email or mobile number to send the code to.');
   let r: Response;
   try {

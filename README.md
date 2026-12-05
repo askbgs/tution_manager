@@ -93,6 +93,20 @@ Manage clients from a shell with `DATABASE_URL` set:
 
 Optional: set `BILLING_NOTE` to your own payment instructions (bank details, WhatsApp number).
 
+## Two-step sign-in
+Every user (owner or staff) can turn on two-step sign-in in **My profile > Two-step sign-in**:
+- **Authenticator app** (Google Authenticator, Microsoft Authenticator…): scan the QR code (or type the key), enter the first code. Standard TOTP (30-second codes); each code works once.
+- **SMS code**: confirm a Sri Lankan mobile with a code; then each sign-in sends a 6-digit code (valid 5 minutes) through the n8n code workflow (`Tuition Manager - activation codes`, same webhook as activation codes).
+
+Turning it on shows **8 one-time recovery codes** once (for a lost phone). In **My profile** the user can make new recovery codes or turn two-step off; both need the password.
+
+How sign-in works and what protects it:
+- **After the password**, the code is asked on `/login/verify`. That step is a server-side challenge that lasts 10 minutes and allows 5 wrong tries, after which the password is needed again. A new SMS code needs a 30-second wait, with at most 5 per sign-in.
+- **Other browsers are signed out** when two-step is turned on or off, or the password changes (a session version in the sign-in cookie; older cookies keep working).
+- **Storage:** authenticator secrets are encrypted (AES-256-GCM, key from `SESSION_SECRET`). Codes and recovery codes are stored only as HMAC hashes. These tables are not readable by the app's database role.
+- **Admin:** client page > users shows **2-step**, and **Turn off 2-step** removes it for someone who lost their phone and codes (logged; it signs them out everywhere).
+- **Keep `SESSION_SECRET` the same:** changing it makes saved authenticator set-ups unreadable, so those users would need an admin reset.
+
 ## Sign-up and activation
 Sign-up checks the details before creating anything:
 - **Institute name:** 3 to 80 characters, letters in any script plus digits and `. , & ' ( ) - /`; no website addresses. The same name in the same district can't be registered twice.

@@ -185,3 +185,19 @@ CREATE TABLE IF NOT EXISTS activation_code (
   last_sent_at timestamptz NOT NULL DEFAULT now(), window_start timestamptz NOT NULL DEFAULT now(), sends_in_window int NOT NULL DEFAULT 1,
   sent_via text);
 REVOKE ALL ON activation_code FROM tcm_app;
+
+-- Two-step sign-in (SMS code or authenticator app). Only the server's own connection reads these; never the app role.
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS session_version int NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS user_mfa (
+  user_id int PRIMARY KEY REFERENCES app_user ON DELETE CASCADE,
+  method text CHECK (method IN ('sms','totp')), phone text, totp_secret text, totp_last_step bigint NOT NULL DEFAULT 0, enabled_at timestamptz,
+  pending_method text CHECK (pending_method IN ('sms','totp')), pending_secret text, pending_phone text, pending_code_hash text,
+  pending_expires timestamptz, pending_attempts int NOT NULL DEFAULT 0, pending_sent_at timestamptz,
+  recovery_plain text, recovery_shown_until timestamptz);
+CREATE TABLE IF NOT EXISTS mfa_recovery (id serial PRIMARY KEY, user_id int NOT NULL REFERENCES app_user ON DELETE CASCADE, code_hash text NOT NULL, used_at timestamptz);
+CREATE INDEX IF NOT EXISTS mfa_recovery_user ON mfa_recovery (user_id);
+CREATE TABLE IF NOT EXISTS login_challenge (
+  token_hash text PRIMARY KEY, user_id int NOT NULL REFERENCES app_user ON DELETE CASCADE, method text NOT NULL,
+  code_hash text, attempts int NOT NULL DEFAULT 0, sends int NOT NULL DEFAULT 0, last_sent_at timestamptz,
+  expires_at timestamptz NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+REVOKE ALL ON user_mfa, mfa_recovery, login_challenge FROM tcm_app;

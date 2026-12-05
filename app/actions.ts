@@ -5,7 +5,8 @@ import { cookies, headers } from 'next/headers';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { system, tenant, type Q } from '@/lib/db';
-import { checkPassword, currentUser, hashPassword, requireUser, startSession } from '@/lib/auth';
+import { checkPassword, currentUser, endOtherSessions, hashPassword, requireUser, startSession } from '@/lib/auth';
+import { beginChallenge } from './mfa-actions';
 import { checkActivationCode, sendActivationCode } from '@/lib/activation';
 import { instituteName, localPhone, mobile, personName, signupEmail } from '@/lib/validate';
 import { assertActive, done, errorText, need, str } from '@/lib/action';
@@ -101,7 +102,13 @@ export async function login(f: FormData) {
     attempts.set(k, { n: a && a.until > Date.now() ? a.n + 1 : 1, until: Date.now() + 9e5 });
     redirect('/login?err=' + encodeURIComponent('Wrong email or password'));
   }
-  attempts.delete(k); await system((q) => q('UPDATE app_user SET last_login_at=now() WHERE id=$1', [u.id])); await startSession(u.id); redirect('/');
+  attempts.delete(k);
+  const [m] = await system((q) => q('SELECT method, phone FROM user_mfa WHERE user_id=$1 AND method IS NOT NULL', [u.id]));
+  if (m) {   // two-step sign-in: the password was right, now the code
+    const err = await beginChallenge(u.id, m.method, m.phone);
+    redirect('/login/verify' + (err ? '?err=' + encodeURIComponent(err + ' Try "Send a new code", or use a recovery code.') : ''));
+  }
+  await system((q) => q('UPDATE app_user SET last_login_at=now() WHERE id=$1', [u.id])); await startSession(u.id); redirect('/');
 }
 export async function logout() { (await cookies()).delete('session'); redirect('/login'); }
 export async function updateProfile(f: FormData) {
@@ -122,6 +129,7 @@ export async function changePassword(f: FormData) {
       if (!r || !checkPassword(cur.slice(0, 200), r.password_hash)) throw new UserError('Current password is wrong');
       await q('UPDATE app_user SET password_hash=$2 WHERE id=$1', [u.id, hashPassword(next)]);
     });
+    await endOtherSessions(u.id);   // a new password signs out other browsers
     return 'Password changed';
   }, { allowEnded: true });
 }
