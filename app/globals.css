@@ -805,3 +805,17 @@ button:disabled.busy{opacity:.92}
 .aform fieldset:disabled{opacity:.7}
 @media (prefers-reduced-motion:reduce){.spin{animation-duration:2s}.topbar::before{animation-duration:2.5s}}
 button .spin{margin-right:8px;vertical-align:-3px}
+
+/* fees: search and course rows */
+.feesearch{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;margin-bottom:14px}
+.feesearch .sbox{flex:1 1 260px;display:flex;align-items:center;gap:8px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bg)}
+.feesearch .sbox svg{width:18px;height:18px;color:var(--muted);flex:none}.feesearch .sbox input{border:0;background:transparent;box-shadow:none;padding:10px 0;min-width:0;flex:1;outline:none}
+.feesearch .sbox:focus-within{border-color:var(--brand);box-shadow:0 0 0 3px color-mix(in srgb,var(--brand) 18%,transparent)}
+.feesearch select{flex:0 1 240px;min-width:0}.feesearch button{flex:none}
+.frow{grid-template-columns:minmax(0,1.3fr) 120px minmax(150px,1fr) 300px 70px}
+.frow .who .chip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frow .fbatch{color:var(--muted);font-size:12.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frow .kindtxt{color:#7c3aed;font-weight:600}
+@media (prefers-color-scheme:dark){.frow .kindtxt{color:#c4b5fd}}
+@media (max-width:1250px){.frow{grid-template-columns:minmax(0,1fr) auto}}
+@media (max-width:640px){.feesearch select{flex:1 1 100%}.feesearch button{flex:1}}

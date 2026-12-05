@@ -590,6 +590,17 @@ with sync_playwright() as p:
     r = submit(a, row.get_by_role('button', name='Save')); check('receipts' in r, f'one course payment covers several bills: {r}')
     check('4,000.00' in a.locator('.croster li', has_text=s1).inner_text(), 'paid amount shows on the roster')
     a.goto(B + '/fees'); check('Month 3 of 6' in a.inner_text('main') and 'Registration fee' in a.inner_text('main'), 'fees list labels course bills')
+    crow = a.locator('.frow', has_text='Running batch').first
+    check(crow.locator('.chip').first.inner_text() == 'English Diploma' and 'Running batch' in crow.locator('.fbatch').inner_text(), 'course rows show the course, then the batch and what the fee is for')
+    box = crow.locator('.who').bounding_box(); due = crow.locator('.fdue').bounding_box()
+    check(box['x'] + box['width'] <= due['x'] + 1, f'the course name does not run into the due date: {box} {due}')
+    a.fill('.feesearch [name=q]', 'diploma'); a.get_by_role('button', name='Search').click(); a.wait_for_url('**q=diploma**')
+    names = a.locator('.frow .who .chip').all_inner_texts(); check(names and all(n == 'English Diploma' for n in names), f'search finds fees by course name: {names}')
+    a.fill('.feesearch [name=q]', s1.split()[0].lower()); a.get_by_role('button', name='Search').click(); a.wait_for_load_state('networkidle')
+    who = a.locator('.frow .who b').all_inner_texts(); check(who and all(w == s1 for w in who), f'search finds fees by student name: {who}')
+    a.goto(B + '/fees'); a.locator('.feesearch select').select_option(label='English Diploma (course)'); a.get_by_role('button', name='Search').click(); a.wait_for_url('**c=k**')
+    names = a.locator('.frow .who .chip').all_inner_texts(); check(names and all(n == 'English Diploma' for n in names) and a.locator('.feesearch .linkbtn', has_text='Clear').count() == 1, 'filter by course, with a Clear link')
+    a.goto(B + '/fees?q=zzzz'); check('No fees match' in a.inner_text('main'), 'search with no results says so')
     # Move and leave
     a.goto(run_url); row = a.locator('.croster li', has_text=s3); row.locator('summary', has_text='Move batch').click(); row.locator('[name=to_class_id]').select_option(index=1)
     r = submit(a, row.get_by_role('button', name='Move')); check('Moved to' in r and 'billed in the new batch' in r, f'student moves to the next batch: {r}')
@@ -606,7 +617,7 @@ with sync_playwright() as p:
     a.goto(B + '/courses'); check(a.locator('.coursecard').count() == 1, 'course card'); shot(a, 'courses')
     a.goto(next_url); shot(a, 'batch')
     a.set_viewport_size({'width': 390, 'height': 820})
-    for path in ['/courses', course_url.replace(B, ''), next_url.replace(B, '')]:
+    for path in ['/courses', course_url.replace(B, ''), next_url.replace(B, ''), '/fees?q=diploma']:
         a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')
     shot(a, 'm-batch')
     for pg in (tch, mg): pg.context.close()
