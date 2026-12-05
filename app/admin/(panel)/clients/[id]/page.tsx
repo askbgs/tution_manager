@@ -4,7 +4,7 @@ import { system, tenant } from '@/lib/db';
 import { addDays, PAID, PLANS, usage } from '@/lib/plans';
 import { getSettings } from '@/lib/settings';
 import { money, today } from '@/lib/util';
-import { adminActivate, adminNote, adminResetPassword, adminResetMfa, adminActivateAccount, adminSuspend, adminTrial } from '../../../actions';
+import { adminActivate, adminNote, adminResetPassword, adminResetMfa, adminActivateAccount, adminDeleteClient, adminSuspend, adminTrial } from '../../../actions';
 import { ResetPassword } from '../../../reset-password';
 import { Icon } from '../../../../icons';
 import { Field, Kpi, Notice, type SP } from '../../../../ui';
@@ -55,7 +55,13 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {!d.i.activated_at && <section className="card"><div className="card-head"><h2>Waiting for activation</h2></div>
           <p className="muted small">The owner signed up{d.i.mobile ? ` with mobile ${d.i.mobile}` : ''} but has not entered the activation code yet. If the code did not reach them, you can activate the account yourself after checking who they are.</p>
           <form action={adminActivateAccount} className="row"><input type="hidden" name="id" value={id} /><input name="reason" placeholder="How you checked (kept in the log)" maxLength={200} style={{ flex: 1 }} />
-            <button>Activate now</button></form></section>}
+            <button>Activate now</button></form>
+          <details className="delclient"><summary className="linkbtn danger-text">Delete this sign-up</summary>
+            <p className="muted small">For fake, duplicate or abandoned sign-ups. Removes the institute, its owner login and anything it holds. This cannot be undone.</p>
+            <form action={adminDeleteClient} className="stackform"><input type="hidden" name="id" value={id} />
+              <Field label={`Type "${d.i.name}" to confirm`}><input name="confirm" required autoComplete="off" /></Field>
+              <input name="reason" placeholder="Reason (kept in the log)" maxLength={200} />
+              <button className="danger"><Icon name="trash" />Delete permanently</button></form></details></section>}
         <section className="card"><div className="card-head"><h2>{d.i.suspended ? 'Account is paused' : 'Pause account'}</h2></div>
           <p className="muted small">{d.i.suspended ? 'The client sees a "contact support" screen and no messages are sent. Their data is kept.' : 'Locks the app for this client (for example unpaid or abuse) without deleting anything.'}</p>
           <form action={adminSuspend} className="row"><input type="hidden" name="id" value={id} />{!d.i.suspended && <input name="reason" placeholder="Reason (kept in the log)" maxLength={200} style={{ flex: 1 }} />}

@@ -37,8 +37,8 @@ with sync_playwright() as p:
     def activate(pg, mail):
         pg.wait_for_url('**/activate**'); code, _ = code_for(mail)
         pg.fill('[name=code]', code); pg.get_by_role('button', name='Activate', exact=True).click(); pg.wait_for_url(B + '/?ok=*')
-    def signup(inst, mail, act=True):
-        pg = br.new_context(viewport={'width': 1280, 'height': 860}).new_page()
+    def signup(inst, mail, act=True, ip=None):
+        pg = br.new_context(viewport={'width': 1280, 'height': 860}, extra_http_headers={'x-forwarded-for': ip} if ip else None).new_page()
         pg.goto(B + '/signup'); pg.fill('[name=institute]', inst); pg.fill('[name=name]', 'Owner'); pg.fill('[name=email]', mail); pg.fill('[name=mobile]', '077 123 4567'); pg.fill('[name=password]', 'secret-pass-1')
         pg.click('main form button'); pg.wait_for_url('**/activate**')
         if act: activate(pg, mail)
@@ -372,6 +372,19 @@ with sync_playwright() as p:
     ad.locator('.prow').first.click(); ad.wait_for_selector('.hero'); ad.fill('form:has-text("Activate now") [name=reason]', 'Called the owner on 075 987 6543')
     check('Account activated' in submit(ad, ad.get_by_role('button', name='Activate now')), 'admin can activate an account by hand')
     tp.goto(B + '/'); check(tp.url.rstrip('/') == B and 'Third Institute' in tp.inner_text('.shell'), 'the client can use the app after admin activation'); tp.context.close()
+    # A sign-up that was never activated can be deleted; an active one cannot
+    gp = signup('Ghost Academy', 'ghost@test.lk', act=False, ip='10.20.30.40'); gp.context.close()
+    ad.goto(B + '/admin/clients?f=pending'); ad.locator('.prow', has_text='Ghost Academy').click(); ad.wait_for_selector('.hero')
+    ad.locator('.delclient summary').click(); ad.fill('.delclient [name=confirm]', 'Ghost')
+    check('Type the institute name' in submit(ad, ad.get_by_role('button', name='Delete permanently')), 'deleting needs the exact name')
+    ad.locator('.delclient summary').click(); ad.fill('.delclient [name=confirm]', 'ghost academy'); ad.fill('.delclient [name=reason]', 'Fake sign-up')
+    check('Ghost Academy was deleted' in submit(ad, ad.get_by_role('button', name='Delete permanently')) and '/admin/clients' in ad.url, 'admin deletes a never-activated sign-up')
+    check('Ghost Academy' not in ad.inner_text('.plist') if ad.locator('.plist').count() else True, 'the deleted client is gone from the list')
+    ad.goto(B + '/admin'); check('Ghost Academy' in ad.inner_text('main') and 'Client deleted' in ad.inner_text('main'), 'the deletion is in the admin log')
+    ad.goto(B + '/admin/clients?f=all'); ad.locator('.prow', has_text='Third Institute').click(); ad.wait_for_selector('.hero')
+    check(ad.locator('.delclient').count() == 0, 'activated clients have no delete option')
+    lp = br.new_context().new_page(); lp.goto(B + '/login'); lp.fill('[name=email]', 'ghost@test.lk'); lp.fill('[name=password]', 'secret-pass-1'); lp.click('main form button'); lp.wait_for_selector('.note.err')
+    check('/login' in lp.url, 'the deleted owner cannot sign in'); lp.context.close()
     ad.goto(B + '/admin/clients?f=requested'); check(ad.locator('.prow').count() == 1 and 'Trinco Science Academy' in ad.inner_text('.plist'), 'client filter: plan requests')
     # Payment instructions: a numbered list, in the owner's language
     ad.goto(B + '/admin/settings')

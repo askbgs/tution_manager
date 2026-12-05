@@ -281,3 +281,22 @@ export async function adminLinkSlip(f: FormData) {
     return { to: `/admin/payments/${n}`, msg: `Slip linked to ${code}` };
   }, opts);
 }
+/** Removes a client that signed up but never activated the account, with everything under it. The deletion is kept in the admin log. */
+export async function adminDeleteClient(f: FormData) {
+  const a = await requireAdmin(), id = Number(str(f, 'id'));
+  await done(`/admin/clients/${id}`, async () => {
+    const name = await system(async (q) => {
+      const [i] = await q(`SELECT i.name, i.activated_at, (SELECT email FROM app_user WHERE institute_id=i.id AND role='owner' LIMIT 1) AS email,
+        EXISTS (SELECT 1 FROM billing_record b WHERE b.institute_id=i.id) AS paid FROM institute i WHERE i.id=$1 FOR UPDATE`, [id]);
+      if (!i) throw new UserError('Client not found');
+      if (i.activated_at) throw new UserError('Only accounts that were never activated can be deleted. Pause this account instead.');
+      if (i.paid) throw new UserError('This client has plan payments on record, so it is kept. Pause it instead.');
+      if (str(f, 'confirm').trim().toLowerCase() !== i.name.trim().toLowerCase()) throw new UserError('Type the institute name exactly to confirm');
+      await q('DELETE FROM institute WHERE id=$1', [id]);
+      await q('INSERT INTO admin_log (admin_id, institute_id, action, detail) VALUES ($1, NULL, $2, $3)', [a.id, 'Client deleted (never activated)',
+        [`#${id} ${i.name}`, i.email, str(f, 'reason').slice(0, 200)].filter(Boolean).join(' · ')]);
+      return i.name;
+    });
+    return { to: '/admin/clients?f=pending', msg: `${name} was deleted` };
+  }, opts);
+}

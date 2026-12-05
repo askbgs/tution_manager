@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { system } from '@/lib/db';
 import { PLANS } from '@/lib/plans';
 import { Icon } from '../../../icons';
-import { Empty, Seg, type SP } from '../../../ui';
+import { Empty, Notice, Seg, type SP } from '../../../ui';
 import { clientState, day, when } from '../../fmt';
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams, q = (sp.q ?? '').slice(0, 100), f = ['trial', 'paid', 'ended', 'requested', 'paused', 'pending'].includes(sp.f ?? '') ? sp.f! : 'all';
@@ -14,7 +14,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const pick = (k: string) => all.filter((x) => k === 'all' || (k === 'trial' && x.s.trial && x.s.active) || (k === 'paid' && !x.s.trial && x.s.active) || (k === 'ended' && !x.s.active && !x.s.suspended) || (k === 'requested' && x.s.requested) || (k === 'paused' && x.s.suspended) || (k === 'pending' && !x.i.activated_at));
   const href = (k: string) => `/admin/clients?f=${k}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
   const shown = pick(f);
-  return <><div className="phead"><div><h1>Clients</h1><p className="sub">{all.length} institutes</p></div></div>
+  return <><div className="phead"><div><h1>Clients</h1><p className="sub">{all.length} institutes</p></div></div><Notice sp={sp} />
     <div className="toolbar">
       <form className="searchbox"><input type="hidden" name="f" value={f} /><Icon name="search" /><input name="q" defaultValue={q} placeholder="Search name, email or district" aria-label="Search" /><button className="secondary">Search</button></form>
       <Seg on={f} items={(['all', 'trial', 'paid', 'requested', 'pending', 'ended', 'paused'] as const).map((k) => [k, k === 'pending' ? 'Not activated' : k[0].toUpperCase() + k.slice(1), pick(k).length, href(k)] as [string, string, number, string])} />

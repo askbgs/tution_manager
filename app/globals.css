@@ -792,3 +792,4 @@ form.monthnav{min-width:0;max-width:100%}
 .croster .who{display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;min-width:0}.croster .who>span{display:flex;flex-direction:column;min-width:0}
 .croster .who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cfees dd{white-space:normal;font-size:13px}
+button.danger{background:#dc2626;border-color:#dc2626;color:#fff}button.danger:hover{background:#b91c1c}.delclient{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.delclient summary{list-style:none;cursor:pointer;font-size:13.5px}.delclient summary::-webkit-details-marker{display:none}.delclient[open] .stackform{margin-top:10px}

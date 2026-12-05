@@ -270,3 +270,7 @@ For courses like "English Diploma, 6 months" that are run as intakes.
 - **Leave course**: future unpaid bills are cancelled; bills already due stay as arrears.
 - **Complete batch**: marks everyone as completed and takes the batch off attendance.
 - The dashboard shows batches starting in the next 45 days; Profit & loss splits income into monthly class fees, course fees and registration fees. "Create monthly fees" skips course batches.
+
+## Deleting a sign-up (admin)
+
+On a client that never entered its activation code, the admin can use **Delete this sign-up** (under "Waiting for activation"). Type the institute name to confirm and add a reason. The institute, its owner login and everything under it are removed permanently, and the deletion stays in the admin log. Active clients and clients with plan payments on record cannot be deleted; pause them instead.
