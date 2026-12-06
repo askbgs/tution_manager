@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { system } from '@/lib/db';
+import { PLANS, type PlanKey } from '@/lib/plans';
 import { getT } from '@/lib/i18n';
 import { invoiceToken, readReceiptToken } from '@/lib/receipt-link';
 import { Print } from '../../print';
@@ -14,5 +15,5 @@ export default async function Page({ params }: { params: Promise<{ token: string
   const [r] = await system((q) => q(RECEIPT_SQL, [id]));
   if (!r) notFound();
   const { t } = await getT();
-  return <main className="publicreceipt"><ReceiptCard r={r} t={t} /><div className="row noprint receipt-actions"><Print label={t('Print')} /><a href={`/p/${invoiceToken([id])}`} className="btn secondary">{t('Download PDF invoice')}</a></div></main>;
+  return <main className="publicreceipt"><ReceiptCard r={r} t={t} /><div className="row noprint receipt-actions"><Print label={t('Print')} />{PLANS[r.plan as PlanKey]?.invoiceDesign && <a href={`/p/${invoiceToken([id])}`} className="btn secondary">{t('Download PDF invoice')}</a>}</div></main>;
 }

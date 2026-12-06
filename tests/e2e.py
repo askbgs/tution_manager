@@ -417,6 +417,8 @@ with sync_playwright() as p:
     feats = bp.locator('.plan', has_text='Centre').inner_text(); offs = bp.locator('.plan', has_text='Teacher').locator('li.off').all_inner_texts()
     check('Expenses, profit & loss' in feats and any('Expenses' in x for x in offs), 'plan cards show expenses & profit only on Centre')
     bp.goto(B + '/email-design'); check('Institute and Centre plans' in bp.inner_text('main') and bp.locator('.dcard button', has_text='Use this').first.is_disabled(), 'Teacher plan: email designs are shown but cannot be used')
+    bp.goto(B + '/invoice-design'); check('Institute and Centre plans' in bp.inner_text('main') and bp.locator('.dcard button', has_text='Use this').first.is_disabled() and bp.locator('a', has_text='Sample PDF').count() == 0, 'Teacher plan: PDF invoices are shown but cannot be used')
+    check(bp.request.get(B + '/invoice-design/sample?design=sample:classic').status == 403, 'Teacher plan: no PDF invoices')
     shot(ad, 'admin-clients', False)
     ad.locator('.prow').first.click(); ad.wait_for_selector('.hero'); cl = ad.url
     ad.select_option('[name=plan]', 'institute'); ad.fill('[name=months]', '12'); ad.fill('[name=amount]', '45000'); ad.fill('[name=reference]', 'SLIP-1')

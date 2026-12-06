@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { PLANS } from '@/lib/plans';
 import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
@@ -12,6 +14,7 @@ import { invoiceLabels } from '../labels';
 
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser({ perm: 'fees.manage' }), { t } = await getT(), sp = await searchParams;
+  if (!PLANS[u.plan]?.invoiceDesign) redirect('/invoice-design');
   const [i] = await tenant(u.institute_id, (q) => q('SELECT name, tagline, address, district, phone, logo, logo_type FROM institute WHERE id=$1', [u.institute_id]));
   const from = INVOICE_SAMPLES.find((s) => s.key === sp.from) ?? INVOICE_SAMPLES[0];
   return <><Link href="/invoice-design" className="backlink"><Icon name="back" />{t('Invoice design')}</Link>

@@ -84,7 +84,7 @@ export async function queueReceipt(q: Q, paymentIds: number[], base: string): Pr
     }
     const html = ch === 'email' ? await emailHtml(q, f.institute_id, subject, body, base) : null;
     // The PDF invoice goes with the email; n8n fetches it from this signed link.
-    const pdf = ch === 'email' && f.invoice_attach && base ? `${base}/p/${invoiceToken(rows.map((r) => r.id))}` : null;
+    const pdf = ch === 'email' && f.invoice_attach && PLANS[f.plan as PlanKey]?.invoiceDesign && base ? `${base}/p/${invoiceToken(rows.map((r) => r.id))}` : null;
     const pdfName = pdf ? `Receipt-${String(f.receipt_no).padStart(5, '0')}${rows.length > 1 ? `-${String(last.receipt_no).padStart(5, '0')}` : ''}.pdf` : null;
     const r = await q(`INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,subject,html,sms_units,status,error,attachment_url,attachment_name)
       VALUES ($1,$2,NULL,$3,'receipt',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (institute_id,dedupe_key) DO NOTHING RETURNING id`,

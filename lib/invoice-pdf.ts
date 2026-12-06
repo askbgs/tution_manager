@@ -1,9 +1,11 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import type { Q } from './db';
 import { billLabel } from './courses';
 import { INVOICE_SAMPLES, renderInvoice, type InvoiceData } from './invoice';
 import { logoSrc } from './logo';
+import { PLANS, type PlanKey } from './plans';
 
 /** The invoice design an institute chose ('sample:<key>' or 'custom:<id>') as template HTML. */
 export async function invoiceTemplate(q: Q, design: string) {
@@ -18,11 +20,11 @@ export async function invoiceTemplate(q: Q, design: string) {
 export async function invoiceData(q: Q, paymentIds: number[]) {
   const rows = await q(`SELECT p.id, p.receipt_no, p.amount_cents, p.method, p.paid_on, p.voided, i.kind, i.seq, i.of_months, i.period, i.due_date, i.amount_cents AS fee,
       (SELECT COALESCE(sum(x.amount_cents),0) FROM payment x WHERE x.invoice_id=p.invoice_id AND NOT x.voided AND x.id < p.id)::bigint AS before,
-      s.name, s.code, s.parent_name, c.name AS cls, n.name AS inst, n.tagline, n.address, n.district, n.phone, n.logo, n.logo_type, n.invoice_design, p.institute_id
+      s.name, s.code, s.parent_name, c.name AS cls, n.name AS inst, n.tagline, n.address, n.district, n.phone, n.logo, n.logo_type, n.invoice_design, n.plan, p.institute_id
     FROM payment p JOIN invoice i ON i.id=p.invoice_id JOIN student s ON s.id=i.student_id JOIN class c ON c.id=i.class_id JOIN institute n ON n.id=p.institute_id
     WHERE p.id = ANY($1::int[]) ORDER BY p.id`, [paymentIds]);
   return rows.map((r) => ({
-    design: r.invoice_design as string,
+    design: r.invoice_design as string, allowed: !!PLANS[r.plan as PlanKey]?.invoiceDesign,
     data: {
       logoUrl: logoSrc(r), institute: r.inst, tagline: r.tagline, address: r.address ?? r.district, phone: r.phone, receiptNo: r.receipt_no, date: r.paid_on,
       student: r.name, studentId: r.code, parent: r.parent_name, cls: r.cls, forWhat: billLabel(r), fee: Number(r.fee), paid: Number(r.amount_cents),
@@ -39,6 +41,12 @@ function fonts() {
   const face = (family: string, pkg: string, file: string, weight: number) => { const b = f(pkg, file); return b ? `@font-face{font-family:'${family}';font-weight:${weight};src:url(data:font/woff2;base64,${b}) format('woff2')}` : ''; };
   fontCss = [face('Noto Sans', 'noto-sans', 'noto-sans-latin-400-normal.woff2', 400), face('Noto Sans', 'noto-sans', 'noto-sans-latin-700-normal.woff2', 700),
     face('Noto Sans Tamil', 'noto-sans-tamil', 'noto-sans-tamil-tamil-400-normal.woff2', 400), face('Noto Sans Tamil', 'noto-sans-tamil', 'noto-sans-tamil-tamil-700-normal.woff2', 700)].join('');
+  // Tamil letters in any common font name (a design may ask for Arial or Georgia) are drawn with Noto Sans Tamil,
+  // and pages that name no font use Noto Sans: the server has no Tamil font of its own.
+  const ta4 = f('noto-sans-tamil', 'noto-sans-tamil-tamil-400-normal.woff2'), ta7 = f('noto-sans-tamil', 'noto-sans-tamil-tamil-700-normal.woff2');
+  if (ta4 && ta7) for (const fam of ['Arial', 'Helvetica', 'Georgia', 'Times New Roman', 'Verdana', 'Tahoma', 'Segoe UI', 'Roboto'])
+    fontCss += `@font-face{font-family:'${fam}';font-weight:400;unicode-range:U+0B80-0BFF,U+200C-200D;src:url(data:font/woff2;base64,${ta4}) format('woff2')}@font-face{font-family:'${fam}';font-weight:700;unicode-range:U+0B80-0BFF,U+200C-200D;src:url(data:font/woff2;base64,${ta7}) format('woff2')}`;
+  fontCss += `html{font-family:'Noto Sans','Noto Sans Tamil',sans-serif}`;
   return fontCss;
 }
 const withFonts = (html: string) => (/<\/head>/i.test(html) ? html.replace(/<\/head>/i, `<style>${fonts()}</style></head>`) : `<style>${fonts()}</style>${html}`);
@@ -51,9 +59,16 @@ async function getBrowser() {
     const puppeteer = (await import('puppeteer-core')).default;
     const exe = process.env.CHROME_PATH;
     if (exe) return puppeteer.launch({ executablePath: exe, headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
+    // The packaged Chromium needs its own system libraries (libnss3 and others), which most servers such as
+    // Railway do not have. They are only unpacked on "Amazon Linux" hosts, so say we are one: it then unpacks
+    // them to /tmp/al2023/lib and points LD_LIBRARY_PATH there. Must be set before the module is loaded.
+    process.env.AWS_LAMBDA_JS_RUNTIME ??= 'nodejs22.x';
     const chromium = (await import('@sparticuz/chromium')).default;
-    return puppeteer.launch({ executablePath: await chromium.executablePath(), headless: true, args: chromium.args });
+    const executablePath = await chromium.executablePath(), lib = path.join(os.tmpdir(), 'al2023', 'lib');
+    const ld = [lib, ...(process.env.LD_LIBRARY_PATH ?? '').split(':').filter((x) => x && x !== lib)].join(':');
+    return puppeteer.launch({ executablePath, headless: true, args: chromium.args, env: { ...process.env, LD_LIBRARY_PATH: ld } });
   })();
+  browser.catch((e) => { console.error('[pdf] Chromium did not start:', e?.message ?? e); browser = null; });
   return browser;
 }
 
@@ -77,7 +92,7 @@ export async function htmlToPdf(pages: string[]) {
 /** The PDF invoice for some payments (one page per receipt), in the institute's design. */
 export async function invoicePdf(q: Q, paymentIds: number[]) {
   const items = await invoiceData(q, paymentIds);
-  if (!items.length) return null;
+  if (!items.length || !items[0].allowed) return null;
   const pages: string[] = [];
   for (const it of items) pages.push(renderInvoice(await invoiceTemplate(q, it.design), it.data));
   return { pdf: await htmlToPdf(pages), name: `Receipt-${String(items[0].data.receiptNo).padStart(5, '0')}${items.length > 1 ? `-${String(items[items.length - 1].data.receiptNo).padStart(5, '0')}` : ''}.pdf` };

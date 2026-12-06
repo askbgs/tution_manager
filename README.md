@@ -325,7 +325,7 @@ Reminders → **Email design**. Available on the Institute and Centre plans and 
 
 ## Invoice design (PDF receipt)
 
-Fees → **Invoice design** (all plans). The PDF invoice parents receive with the receipt email after each payment shows the PAID / PART PAID seal, what was paid, the balance and its due date.
+Fees → **Invoice design** (Institute and Centre plans, and the 14-day free trial; on the Teacher plan the receipt is sent as a message without the PDF). The PDF invoice parents receive with the receipt email after each payment shows the PAID / PART PAID seal, what was paid, the balance and its due date.
 - **Ready-made designs**: Classic (default), Modern, Minimal, Bold banner — preview, **Sample PDF**, **Use this**, or **Copy and edit**.
 - **Your designs** (separate editor, up to 20): HTML for an A4 page with a live preview (part paid / paid in full). Words: `{{logo}}`, `{{institute}}`, `{{tagline}}`, `{{address}}`, `{{phone}}`, `{{receipt_no}}`, `{{date}}`, `{{student}}`, `{{student_id}}`, `{{parent}}`, `{{class}}`, `{{for}}`, `{{fee}}`, `{{paid}}` (required), `{{paid_before}}`, `{{total_paid}}`, `{{balance}}`, `{{due_date}}`, `{{method}}`, `{{status}}`, `{{balance_note}}`, `{{seal}}`, `{{year}}`.
 - "Attach the PDF invoice to receipt emails" (on by default). n8n downloads the PDF from a signed link (`/p/<ids>.<signature>`) and attaches it. Staff can also download it from any receipt ("Download PDF invoice").

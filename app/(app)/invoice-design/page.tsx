@@ -4,12 +4,13 @@ import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { INVOICE_SAMPLES, renderInvoice, sampleInvoice } from '@/lib/invoice';
 import { logoSrc } from '@/lib/logo';
+import { PLANS } from '@/lib/plans';
 import { chooseInvoiceDesign, deleteInvoiceTemplate, setInvoiceAttach } from '../../invoice-actions';
 import { Icon } from '../../icons';
 import { Notice, PageHead, type SP } from '../../ui';
 
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  const u = await requireUser({ perm: 'fees' }), { t } = await getT(), sp = await searchParams, edit = can(u, 'fees.manage');
+  const u = await requireUser({ perm: 'fees' }), { t } = await getT(), sp = await searchParams, allowed = !!PLANS[u.plan]?.invoiceDesign, edit = can(u, 'fees.manage') && allowed;
   const d = await tenant(u.institute_id, async (q) => ({
     i: (await q('SELECT name, tagline, address, district, phone, logo, logo_type, invoice_design, invoice_attach FROM institute WHERE id=$1', [u.institute_id]))[0],
     mine: await q('SELECT id, name, html, updated_at FROM invoice_template ORDER BY name'),
@@ -20,8 +21,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <div className="dprev a4p"><iframe title={name} sandbox="" srcDoc={renderInvoice(html, sample)} tabIndex={-1} /></div>
       <div className="dinfo"><b>{name}{on === key && <span className="badge good">{t('In use')}</span>}</b><small>{note}</small></div>
       <div className="dacts">
-        {edit && on !== key && <form action={chooseInvoiceDesign}><input type="hidden" name="design" value={key} /><button className="sm"><Icon name="check" />{t('Use this')}</button></form>}
-        <a href={`/invoice-design/sample?design=${encodeURIComponent(key)}`} target="_blank" rel="noopener" className="btn secondary sm"><Icon name="file" />{t('Sample PDF')}</a>
+        {on !== key && <form action={chooseInvoiceDesign}><input type="hidden" name="design" value={key} /><button className="sm" disabled={!edit}><Icon name="check" />{t('Use this')}</button></form>}
+        {allowed && <a href={`/invoice-design/sample?design=${encodeURIComponent(key)}`} target="_blank" rel="noopener" className="btn secondary sm"><Icon name="file" />{t('Sample PDF')}</a>}
         {extra}
       </div>
     </div>;
@@ -30,6 +31,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       {edit && <Link href="/invoice-design/new" className="btn"><Icon name="plus" />{t('Create design')}</Link>}
       <Link href="/fees" className="btn secondary"><Icon name="wallet" />{t('Fees')}</Link></PageHead>
     <Notice sp={sp} />
+    {!allowed ? <p className="note warn">{t('PDF invoices come with the Institute and Centre plans. On your plan the receipt is sent as a message, without the PDF.')} {u.role === 'owner' && <Link href="/billing">{t('See plans')}</Link>}</p>
+      : u.plan === 'trial' ? <p className="note">{t('Your free trial includes PDF invoices, so you can try them. After the trial they need the Institute or Centre plan.')}</p> : null}
     {edit && <form action={setInvoiceAttach} className="card attachrow"><label className="toggle-row"><input type="checkbox" name="attach" defaultChecked={d.i.invoice_attach} />
       <span><b>{t('Attach the PDF invoice to receipt emails')}</b><small>{t('Parents with an email address get the invoice as a PDF file. Choose the receipt ways in Settings.')}</small></span></label>
       <button className="secondary sm">{t('Save')}</button></form>}

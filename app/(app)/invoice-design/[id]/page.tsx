@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
+import { PLANS } from '@/lib/plans';
 import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
@@ -12,6 +13,7 @@ import { invoiceLabels } from '../labels';
 
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const u = await requireUser({ perm: 'fees.manage' }), { t } = await getT(), sp = await searchParams, id = Number((await params).id) || 0;
+  if (!PLANS[u.plan]?.invoiceDesign) redirect('/invoice-design');
   const d = await tenant(u.institute_id, async (q) => ({
     m: (await q('SELECT * FROM invoice_template WHERE id=$1', [id]))[0],
     i: (await q('SELECT name, tagline, address, district, phone, logo, logo_type, invoice_design FROM institute WHERE id=$1', [u.institute_id]))[0],
