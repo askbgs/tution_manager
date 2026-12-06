@@ -826,3 +826,4 @@ button .spin{margin-right:8px;vertical-align:-3px}
 .picklist{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:4px 12px;max-height:320px;overflow:auto;margin-top:8px;padding:8px;border:1px solid var(--line);border-radius:12px}
 .wordhelp .chips{margin:8px 0}.wordhelp code,.wording textarea::placeholder{font-size:12.5px}
 .wording textarea{min-height:110px}
+.otherclasses{margin:4px 0 16px}.otherclasses>summary{list-style:none;cursor:pointer;font-size:14px;margin-bottom:10px}.otherclasses>summary::-webkit-details-marker{display:none}.otherclasses .classpick a{opacity:.8}

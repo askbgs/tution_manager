@@ -130,10 +130,9 @@ with sync_playwright() as p:
     a.goto(B + '/classes/new'); a.fill('[name=name]', 'O/L Maths'); a.fill('[name=fee]', '1500'); slot(0, [TODAY], '16:00', '18:00'); submit(a, a.get_by_role('button', name='Add class'))
     a.goto(B + '/classes/new'); a.fill('[name=name]', 'No Times Class'); a.fill('[name=fee]', '100')
     check(submit(a, a.get_by_role('button', name='Add class')) == 'Saved' and 'No schedule' in a.inner_text('.hero'), 'class times are optional')
-    a.goto(B + '/attendance'); first = a.locator('.classpick a').first.inner_text()
-    items = a.locator('.classpick a').all_inner_texts(); om = [x for x in items if 'O/L Maths' in x][0]
-    todays = [i for i, x in enumerate(items) if 'Today' in x]
-    check('Today' in first and 'Today' in om and '4.00 PM' in om and todays == list(range(len(todays))), "today's classes come first with their time")
+    a.goto(B + '/attendance'); items = a.locator('.classpick').first.locator('a').all_inner_texts()
+    check(any('O/L Maths' in x and '4.00 PM' in x for x in items) and not any('No Times Class' in x for x in items), f"attendance lists only the classes that meet today, with their time: {items}")
+    check('No Times Class' in a.locator('.otherclasses').text_content(), 'classes not on this day are under Other classes')
     a.goto(B + '/classes'); a.locator('.ccard', has_text='No Times Class').click(); a.wait_for_selector('.hero'); a.get_by_role('link', name='Edit').click(); a.wait_for_url('**/edit')
     a.locator('.sform [name=active]').uncheck(); submit(a, a.get_by_role('button', name='Save changes'))
     a.goto(B + '/classes/new'); a.fill('[name=name]', 'x'); a.fill('[name=fee]', 'abc')
