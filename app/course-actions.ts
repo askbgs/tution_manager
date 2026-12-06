@@ -3,7 +3,7 @@ import { requireUser } from '@/lib/auth';
 import { tenant, type Q } from '@/lib/db';
 import { done, need, str } from '@/lib/action';
 import { assignStudentCode, cleanCode } from '@/lib/codes';
-import { queueReceiptEmail } from '@/lib/receipt-mail';
+import { queueReceipt, type ReceiptChannel } from '@/lib/receipt-mail';
 import { baseUrl } from '@/lib/receipt-link';
 import { cancelFutureBills, createCourseBills, endsOn, monthPlus, monthsPassed, readTerms } from '@/lib/courses';
 import { queue } from '@/lib/reminders';
@@ -168,7 +168,9 @@ export async function payCourse(f: FormData) {
       if (amt === Number(r.balance_cents)) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE invoice_id=$1 AND status='queued'", [r.id]);
       nums.push(receipt_seq); left -= amt;
     }
-    const mailed = await queueReceiptEmail(q, pids, await baseUrl());
-    return `Payment recorded, receipt${nums.length > 1 ? 's' : ''} ${nums.length > 1 ? `${nums[0]}–${nums[nums.length - 1]}` : nums[0]}${mailed ? '. The receipt will be emailed to the parent.' : ''}`;
+    const told = await queueReceipt(q, pids, await baseUrl());
+    return `Payment recorded, receipt${nums.length > 1 ? 's' : ''} ${nums.length > 1 ? `${nums[0]}–${nums[nums.length - 1]}` : nums[0]}${toldText(told)}`;
   }));
 }
+
+const toldText = (w: ReceiptChannel[]) => w.length ? `. The receipt will be sent to the parent by ${w.map((x) => (x === 'sms' ? 'SMS' : x === 'whatsapp' ? 'WhatsApp' : 'email')).join(' and ')}.` : '';

@@ -3,11 +3,12 @@ import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { done, str } from '@/lib/action';
 import { PLACEHOLDERS, queue, WORDING_KINDS } from '@/lib/reminders';
+import { RECEIPT_CHANNELS, RECEIPT_WORDS } from '@/lib/receipt-mail';
 import { today, UserError } from '@/lib/util';
 
-function checkWords(text: string, label: string) {
-  const bad = [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((k) => !(PLACEHOLDERS as readonly string[]).includes(k));
-  if (bad.length) throw new UserError(`${label}: {${bad[0]}} is not a known word. Use ${PLACEHOLDERS.map((p) => `{${p}}`).join(', ')}`);
+function checkWords(text: string, label: string, words: readonly string[] = PLACEHOLDERS) {
+  const bad = [...text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((k) => !words.includes(k));
+  if (bad.length) throw new UserError(`${label}: {${bad[0]}} is not a known word. Use ${words.map((p) => `{${p}}`).join(', ')}`);
   if (text.length > 700) throw new UserError(`${label}: keep it under 700 characters`);
 }
 /** The institute's own wording for automatic messages. Empty boxes use the built-in text. */
@@ -18,6 +19,10 @@ export async function saveWording(f: FormData) {
     for (const k of WORDING_KINDS) for (const l of ['en', 'ta']) {
       const v = str(f, `${k}.${l}`).replace(/\r/g, '').trim();
       if (v) { checkWords(v, `${k} (${l === 'ta' ? 'Tamil' : 'English'})`); tpl[`${k}.${l}`] = v; }
+    }
+    for (const ch of RECEIPT_CHANNELS) for (const l of ['en', 'ta']) {
+      const v = str(f, `receipt_${ch}.${l}`).replace(/\r/g, '').trim();
+      if (v) { checkWords(v, `Payment receipt, ${ch === 'sms' ? 'SMS' : ch === 'whatsapp' ? 'WhatsApp' : 'email'} (${l === 'ta' ? 'Tamil' : 'English'})`, RECEIPT_WORDS); tpl[`receipt_${ch}.${l}`] = v; }
     }
     await tenant(u.institute_id, (q) => q('UPDATE institute SET msg_templates=$2 WHERE id=$1', [u.institute_id, JSON.stringify(tpl)]));
     return Object.keys(tpl).length ? 'Message wording saved' : 'All messages use the built-in wording';

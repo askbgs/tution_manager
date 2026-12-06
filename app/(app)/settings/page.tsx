@@ -29,8 +29,11 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <fieldset className="card"><legend><span className="lico"><Icon name="bell" /></span><span><b>{t('Fees and reminders')}</b><small>{t('When monthly fees fall due and when parents are reminded')}</small></span></legend>
         <div className="fgrid"><Field label={t('Fee due day of month')} hint={t('1 to 28')}><input type="number" name="due_day" min={1} max={28} defaultValue={d.i.due_day} /></Field>
           <Field label={t('Remind days before due')} hint={t('0 to 20. Overdue reminders follow on the day after and a week after.')}><input type="number" name="remind_before" min={0} max={20} defaultValue={d.i.remind_before} /></Field></div>
-        <input type="hidden" name="email_receipts_shown" value="1" />
-        <label className="toggle-row"><input type="checkbox" name="email_receipts" defaultChecked={d.i.email_receipts} /><span><b>{t('Email the receipt to the parent after each payment')}</b><small>{t('Sent to the parent email with a link to view or print the receipt')}</small></span></label></fieldset>
+        <input type="hidden" name="receipt_ch_shown" value="1" />
+        <div className="field"><span>{t('After each payment, send the receipt to the parent by')}</span>
+          <div className="rchans">{[['email', t('Email'), 'mail'], ['whatsapp', 'WhatsApp', 'chat'], ['sms', 'SMS', 'phone']].map(([k, l, ic]) =>
+            <label key={k} className="chpick"><input type="checkbox" name="receipt_ch" value={k} defaultChecked={(d.i.receipt_channels ?? []).includes(k)} /><Icon name={ic} />{l}</label>)}</div>
+          <small className="hint">{t('Email goes to the parent email. WhatsApp and SMS go to parents who chose that way and agreed to messages. SMS uses your SMS allowance. Wording: Reminders → Message wording.')}</small></div></fieldset>
       <div className="savebar"><button>{t('Save')}</button></div>
     </form>
     <Link href="/team" className="card linkcard"><span className="lico"><Icon name="users" /></span><span><b>{t('Team & roles')}</b><small>{t('Add staff and choose what each role can see and do')}</small></span><Icon name="chevron" /></Link></div>;

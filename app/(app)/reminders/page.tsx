@@ -15,7 +15,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     c: (await q(`SELECT count(*)::int AS all, count(*) FILTER (WHERE status IN ('queued','sending'))::int AS queued, count(*) FILTER (WHERE status='sent')::int AS sent,
                         count(*) FILTER (WHERE status='failed')::int AS failed, count(*) FILTER (WHERE status='cancelled')::int AS cancelled FROM message`))[0],
     seen: (await q('SELECT last_seen FROM automation_status WHERE id=1'))[0]?.last_seen as Date | undefined,
-    rows: await q(`SELECT m.*, s.name FROM message m JOIN student s ON s.id=m.student_id
+    rows: await q(`SELECT m.*, s.name FROM message m LEFT JOIN student s ON s.id=m.student_id
                     WHERE $1='all' OR m.status=$1 OR ($1='queued' AND m.status='sending') ORDER BY m.updated_at DESC, m.id DESC LIMIT 200`, [st]),
   }));
   const kind: Record<string, string> = { before: t('Fee due soon'), overdue: t('Fee overdue'), overdue7: t('Second reminder'), absent: t('Absence alert'), course: t('Course enrolment'), custom: t('Your message'), receipt: t('Receipt'), test: t('Test email'), timetable: t('Class times'), timechange: t('Class time change') };
@@ -36,7 +36,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     <div className="toolbar"><Seg on={st} items={[['all', t('All'), d.c.all, '/reminders'], ['queued', t('Waiting'), d.c.queued, '/reminders?status=queued'], ['sent', t('Sent'), d.c.sent, '/reminders?status=sent'], ['failed', t('Failed'), d.c.failed, '/reminders?status=failed'], ['cancelled', t('Cancelled'), d.c.cancelled, '/reminders?status=cancelled']]} /></div>
     {d.rows.length === 0 ? <Empty icon="bell" title={t('No messages here')} text={t('Reminders appear here when fees fall due or a student is marked absent.')} /> :
     <div className="mlist">{d.rows.map((m) => <div key={m.id} className="mrow card">
-      <div className="mtop"><Link href={`/students/${m.student_id}`} className="who"><Avatar name={m.name} size={36} /><span><b>{m.name}</b><small>{kind[m.kind] ?? m.kind}</small></span></Link>
+      <div className="mtop">{m.name ? <Link href={`/students/${m.student_id}`} className="who"><Avatar name={m.name} size={36} /><span><b>{m.name}</b><small>{kind[m.kind] ?? m.kind}</small></span></Link>
+        : <span className="who"><Avatar name={m.kind === 'test' ? u.name : '?'} size={36} /><span><b>{m.kind === 'test' ? t('Test email to you') : t('Student removed')}</b><small>{kind[m.kind] ?? m.kind}</small></span></span>}
         <span className="mto"><ChannelIcon c={m.channel} /><span>{m.recipient}</span></span></div>
       <p className={`bubble ${m.channel}`}>{m.body}</p>
       <div className="mfoot"><span className={`badge ${TONE[m.status]}`}>{t(m.status[0].toUpperCase() + m.status.slice(1))}</span>

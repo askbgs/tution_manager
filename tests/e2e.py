@@ -209,7 +209,8 @@ with sync_playwright() as p:
     msgs = api('pending')[1]['messages']
     check(any(m['kind'] == 'absent' and m['recipient'] == '+94771234567' and len(m['params']) == 5 for m in msgs), 'absence alert with normalised phone')
     ab = [m for m in msgs if m['kind'] == 'absent'][0]; check('2.00 PM – 3.00 PM' in ab['params'][2] and '2.00 PM – 3.00 PM)' in ab['body'], f"absence alert includes the class time: {ab['body']}")
-    fee = [m for m in msgs if m['kind'] != 'absent']
+    fee = [m for m in msgs if m['kind'] not in ('absent', 'receipt')]
+    check(any(m['kind'] == 'receipt' and 'Kavin' in m['body'] for m in msgs), 'paying queues a receipt message for the parent')
     check(len(fee) == 1 and 'Nimal' in fee[0]['body'] and '1,500.50' in fee[0]['body'] and len(fee[0]['params']) == 5, 'paid fee not chased; unpaid balance in reminder')
     check(not any('No Consent' in m['body'] for m in msgs), 'no message without consent')
     check(api('pending')[1]['messages'] == [], 'claimed messages are not handed out twice')
@@ -651,16 +652,24 @@ with sync_playwright() as p:
     det = a.inner_text('.sdetails'); check('15 March 2012' in det and 'years' in det and 'zara@test.lk' in det and '+447700900123' in det and '12 Main Street, Trincomalee, Sri Lanka' in det, f'profile shows date of birth, age, email, WhatsApp and address: {det}')
     check('wa.me/447700900123' in a.locator('a', has_text='WhatsApp').first.get_attribute('href'), 'WhatsApp button uses the WhatsApp number')
     a.goto(next_url); row = a.locator('.croster li', has_text='Zara New'); row.locator('summary', has_text='Record payment').click(); row.locator('[name=amount]').fill('1000')
-    r = submit(a, row.get_by_role('button', name='Save')); check('emailed to the parent' in r, f'paying sends the receipt to the parent email: {r}')
+    r = submit(a, row.get_by_role('button', name='Save')); check('sent to the parent by email and WhatsApp' in r, f'paying sends the receipt by email and WhatsApp: {r}')
     a.goto(B + '/reminders'); bub = [x for x in a.locator('.bubble').all_inner_texts() if 'We received LKR 1,000.00 for Zara New' in x]
-    check(len(bub) == 1 and '/r/' in bub[0] and 'Balance LKR 1,500.00 · due by' in bub[0] and 'Total still to pay' in bub[0] and 'Next payment' in bub[0], f'the receipt email lists the receipt, its balance and due date, a link and what is still due: {bub[:1]}')
+    check(len(bub) == 1 and '/r/' in bub[0] and 'Balance LKR 1,500.00, due by' in bub[0] and 'Total still to pay' in bub[0] and 'Next payment' in bub[0], f'the receipt email lists the receipt, its balance and due date, a link and what is still due: {bub[:1]}')
     link = _re2.search(r'(https?://\S+/r/\S+)', bub[0]).group(1) if bub else B + '/r/x'
     pub = br.new_context().new_page(); pub.goto(link); check('Zara New' in pub.inner_text('body') and 'LKR 1,000.00' in pub.inner_text('.receipt') and 'Due date' in pub.inner_text('.receipt') and 'due by' in pub.inner_text('.rleft'), 'the parent opens the receipt (with due date and balance) without signing in')
     r404 = pub.goto(link[:-3] + 'abc'); check(r404.status == 404, 'a changed receipt link does not open'); pub.context.close()
-    a.goto(B + '/settings'); a.locator('[name=email_receipts]').uncheck(); submit(a, a.locator('.savebar button').first)
+    wa = [x for x in a.locator('.mrow').all_inner_texts() if 'Payment received' in x and 'Zara New' in x]
+    check(len(wa) == 1 and '+447700900123' in wa[0] and '/r/' in wa[0] and 'receipt #' in wa[0], 'the WhatsApp receipt goes to the WhatsApp number with the receipt link')
+    a.goto(B + '/reminders/wording#receipt'); a.fill('[name="receipt_whatsapp.en"]', 'Paid {amount} for {student} ({receipt_no}). {foo}')
+    check('{foo} is not a known word' in submit(a, a.get_by_role('button', name='Save wording')), 'unknown words in the receipt wording are refused')
+    a.fill('[name="receipt_whatsapp.en"]', 'Paid {amount} for {student} ({receipt_no}). {balance_line}. Next: {next_amount} on {next_due}. {link}')
+    check('Message wording saved' in submit(a, a.get_by_role('button', name='Save wording')), 'owner writes their own WhatsApp receipt')
+    a.goto(B + '/settings'); a.locator('.rchans').scroll_into_view_if_needed(); shot(a, 'settings-receipt', False); a.locator('label.chpick', has_text='Email').click(); submit(a, a.locator('.savebar button').first)
+    a.goto(B + '/settings'); check(not a.locator('[name=receipt_ch][value=email]').is_checked() and a.locator('[name=receipt_ch][value=whatsapp]').is_checked(), 'receipt ways are saved')
     a.goto(next_url); row = a.locator('.croster li', has_text='Zara New'); row.locator('summary', has_text='Record payment').click(); row.locator('[name=amount]').fill('500')
-    r = submit(a, row.get_by_role('button', name='Save')); check('Payment recorded' in r and 'emailed' not in r, 'emailed receipts can be turned off')
-    a.goto(B + '/settings'); a.locator('[name=email_receipts]').check(); submit(a, a.locator('.savebar button').first)
+    r = submit(a, row.get_by_role('button', name='Save')); check('by WhatsApp' in r and 'email' not in r, f'email receipts can be turned off: {r}')
+    a.goto(B + '/reminders'); check(any('Paid LKR 500.00 for Zara New (#' in x for x in a.locator('.bubble').all_inner_texts()), 'the receipt uses the institute\'s own wording')
+    a.goto(B + '/settings'); a.locator('label.chpick', has_text='Email').click(); submit(a, a.locator('.savebar button').first)
     # A message written by the institute, to a class / chosen students
     a.goto(B + '/reminders/send'); a.locator('.pickstudents summary').click(); a.locator('.picklist label', has_text='Zara New').locator('input').check()
     a.locator('[name=to][value=pick]').check(); a.fill('[name=text_en]', 'Dear {parent}, {student} ({student_id}): no class on Friday. - {institute}')
@@ -702,14 +711,16 @@ with sync_playwright() as p:
     a.goto(B + '/email-design'); check('My letter' in a.locator('.dcard.on').inner_text(), 'the custom template is in use'); shot(a, 'email-design')
     a.goto(B + '/email-design/new?from=banner'); a.wait_for_timeout(500); shot(a, 'email-editor', False)
     a.goto(next_url); row = a.locator('.croster li', has_text='Zara New'); row.locator('summary', has_text='Record payment').click(); row.locator('[name=amount]').fill('100')
-    check('emailed' in submit(a, row.get_by_role('button', name='Save')), 'a payment queues the receipt email')
+    check('by email' in submit(a, row.get_by_role('button', name='Save')), 'a payment queues the receipt email')
     found = None
     for _ in range(15):
         st, body = api('pending'); msgs = body['messages'] if body else []
-        found = next((m for m in msgs if m['kind'] == 'receipt' and 'LKR 100.00' in m['body']), None) or found
+        found = next((m for m in msgs if m['kind'] == 'receipt' and m['channel'] == 'email' and 'LKR 100.00' in m['body']), None) or found
         test = next((m for m in msgs if m['kind'] == 'test'), None)
         if found or not msgs: break
     check(found is not None and found['html'] and 'news</h1>' in found['html'] and '{{institute}}' not in found['html'] and '/r/' in found['html'] and found['subject'].startswith('Payment receipt'), f'emails go out in the chosen HTML design with a subject: {(found or {}).get("subject")}')
+    a.goto(B + '/reminders?status=queued'); waiting = int(a.locator('.kpi', has_text='Waiting').locator('b').first.inner_text())
+    check(waiting > 0 and a.locator('.mrow').count() == min(waiting, 200) and 'Test email to you' in a.inner_text('.mlist'), f'every waiting message is listed, test emails too ({waiting})')
     # ---- Edit or delete a fee before anything is paid ----
     a.goto(B + '/fees'); check(all(a.locator('.frow.good').nth(i).locator('.fmenu').count() == 0 for i in range(a.locator('.frow.good').count())), 'paid fees cannot be edited or deleted')
     row = a.locator('.frow', has=a.locator('.fmenu')).filter(has_not_text='Zara').first; who = row.locator('.who b').inner_text(); fid = row.locator('[name=invoice_id]').first.get_attribute('value')

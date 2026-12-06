@@ -339,3 +339,8 @@ ALTER TABLE institute ADD COLUMN IF NOT EXISTS email_design text NOT NULL DEFAUL
 GRANT UPDATE (email_design) ON institute TO tcm_app;
 ALTER TABLE message ADD COLUMN IF NOT EXISTS html text;
 ALTER TABLE message ALTER COLUMN student_id DROP NOT NULL;
+
+-- How the parent is told about a payment: email (default), WhatsApp, SMS.
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS receipt_channels text[] NOT NULL DEFAULT '{email,whatsapp}';
+UPDATE institute SET receipt_channels=array_remove(receipt_channels,'email') WHERE NOT email_receipts AND 'email' = ANY(receipt_channels);
+GRANT UPDATE (receipt_channels) ON institute TO tcm_app;

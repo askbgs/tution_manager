@@ -1,6 +1,6 @@
 'use server';
 import { assignStudentCode, cleanCode } from '@/lib/codes';
-import { queueReceiptEmail } from '@/lib/receipt-mail';
+import { queueReceipt, type ReceiptChannel } from '@/lib/receipt-mail';
 import { baseUrl } from '@/lib/receipt-link';
 import { readLogo } from '@/lib/logo';
 import { parseSlots, span, summary } from '@/lib/schedule';
@@ -361,8 +361,8 @@ export async function pay(f: FormData) {
       await q('UPDATE invoice SET due_date=$2 WHERE id=$1', [id, next]);
       await q("UPDATE message SET status='cancelled', updated_at=now() WHERE invoice_id=$1 AND status='queued'", [id]);
     }
-    const mailed = await queueReceiptEmail(q, [p.id], await baseUrl());
-    return `Payment recorded, receipt ${receipt_seq}${mailed ? '. The receipt will be emailed to the parent.' : ''}`;
+    const told = await queueReceipt(q, [p.id], await baseUrl());
+    return `Payment recorded, receipt ${receipt_seq}${toldText(told)}`;
   }));
 }
 export async function voidPayment(f: FormData) {
@@ -399,7 +399,10 @@ export async function saveSettings(f: FormData) {
     await tenant(u.institute_id, async (q) => {
       if (str(f, 'code') && !cleanCode(str(f, 'code'))) throw new UserError('Student ID letters must be exactly 2 letters (A–Z)');
       await q('UPDATE institute SET name=$2,phone=$3,due_day=$4,remind_before=$5,tagline=$6,address=$7,code=$8 WHERE id=$1', [u.institute_id, need(f, 'name', 'Name'), str(f, 'phone') || null, due, before, tagline, address, cleanCode(str(f, 'code'))]);
-      if (f.has('email_receipts_shown')) await q('UPDATE institute SET email_receipts=$2 WHERE id=$1', [u.institute_id, f.get('email_receipts') === 'on']);
+      if (f.has('receipt_ch_shown')) {
+        const ch = ['email', 'whatsapp', 'sms'].filter((c) => f.getAll('receipt_ch').includes(c));
+        await q('UPDATE institute SET receipt_channels=$2, email_receipts=$3 WHERE id=$1', [u.institute_id, ch, ch.includes('email')]);
+      }
       if (logo) await q('UPDATE institute SET logo=$2,logo_type=$3 WHERE id=$1', [u.institute_id, logo.data, logo.type]);
       else if (f.get('remove_logo') === 'on') await q('UPDATE institute SET logo=NULL,logo_type=NULL WHERE id=$1', [u.institute_id]);
     });
@@ -516,3 +519,5 @@ export async function deleteInvoice(f: FormData) {
     return 'Fee deleted';
   }));
 }
+
+const toldText = (w: ReceiptChannel[]) => w.length ? `. The receipt will be sent to the parent by ${w.map((x) => (x === 'sms' ? 'SMS' : x === 'whatsapp' ? 'WhatsApp' : 'email')).join(' and ')}.` : '';

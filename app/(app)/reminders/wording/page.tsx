@@ -3,6 +3,7 @@ import { requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { defaultWording, PLACEHOLDERS, WORDING_KINDS } from '@/lib/reminders';
+import { RECEIPT_CHANNELS, RECEIPT_DEFAULT, RECEIPT_WORDS } from '@/lib/receipt-mail';
 import { saveWording } from '../../../message-actions';
 import { Icon } from '../../../icons';
 import { Notice, PageHead, type SP } from '../../../ui';
@@ -29,6 +30,14 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
           <label className="field"><span>English</span><textarea name={`${k}.en`} rows={4} maxLength={700} defaultValue={tpl[`${k}.en`] ?? ''} placeholder={defaultWording(k, 'en')} /></label>
           <label className="field"><span>தமிழ்</span><textarea name={`${k}.ta`} rows={4} maxLength={700} lang="ta" defaultValue={tpl[`${k}.ta`] ?? ''} placeholder={defaultWording(k, 'ta')} /></label>
         </div>{(tpl[`${k}.en`] || tpl[`${k}.ta`]) && <small className="badge info">{t('Your wording')}</small>}</fieldset>)}
+      <fieldset id="receipt" className="card"><legend><span className="lico"><Icon name="receipt" /></span><span><b>{t('Payment receipt')}</b><small>{t('Sent after a class or course fee is paid. Choose the ways in Settings.')}</small></span></legend>
+        <p className="muted small">{t('Words for receipts')}: {RECEIPT_WORDS.map((w) => <code key={w}>{`{${w}}`} </code>)}</p>
+        {RECEIPT_CHANNELS.map((ch) => <div key={ch} className="rchan"><b className="rchan-h"><Icon name={ch === 'email' ? 'mail' : ch === 'whatsapp' ? 'chat' : 'phone'} />{ch === 'email' ? t('Email') : ch === 'whatsapp' ? 'WhatsApp' : 'SMS'}</b>
+          <div className="fgrid wording">
+            <label className="field"><span>English</span><textarea name={`receipt_${ch}.en`} rows={ch === 'sms' ? 3 : 6} maxLength={700} defaultValue={tpl[`receipt_${ch}.en`] ?? ''} placeholder={RECEIPT_DEFAULT[ch].en} /></label>
+            <label className="field"><span>தமிழ்</span><textarea name={`receipt_${ch}.ta`} rows={ch === 'sms' ? 3 : 6} maxLength={700} lang="ta" defaultValue={tpl[`receipt_${ch}.ta`] ?? ''} placeholder={RECEIPT_DEFAULT[ch].ta} /></label>
+          </div>{ch === 'sms' && <small className="muted">{t('Keep SMS short: one SMS is 160 English or 70 Tamil characters.')}</small>}</div>)}
+      </fieldset>
       <div className="savebar"><button><Icon name="check" />{t('Save wording')}</button></div>
     </form></div>;
 }

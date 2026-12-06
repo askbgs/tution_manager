@@ -317,3 +317,8 @@ Reminders → **Email design**. Available on the Institute and Centre plans and 
 - **Your templates** (separate editor, up to 20): write or paste HTML, or **Copy and edit** a ready-made design, with a live computer/phone preview. Words in double curly brackets are filled in: `{{body}}` (the message, required), `{{subject}}`, `{{institute}}`, `{{logo}}`, `{{logo_url}}`, `{{tagline}}`, `{{phone}}`, `{{address}}`, `{{year}}`. Scripts, forms and click handlers are removed.
 - Every email to parents (reminders, receipts, course enrolment, your messages) is sent with the design as HTML plus the plain text. The logo in emails is served from `/l/<institute id>`, so set `APP_URL`.
 - n8n: the "parent reminders" workflow's Send email step sends `html` (or the plain message wrapped in simple HTML) and `text`.
+
+## Payment receipt messages (all plans)
+
+- Settings → "After each payment, send the receipt to the parent by": **Email** (default), **WhatsApp** (default), **SMS**. Email goes to the parent email; WhatsApp and SMS only to parents who chose that way and agreed to messages (WhatsApp uses the WhatsApp number if set). SMS counts against the plan allowance.
+- Reminders → Message wording → **Payment receipt**: write your own email, WhatsApp and SMS text, in English and Tamil. Empty boxes use the built-in wording shown in them. Words: `{student}`, `{student_id}`, `{parent}`, `{amount}`, `{date}`, `{receipt_no}`, `{class}`, `{for}`, `{balance}`, `{due_date}`, `{balance_line}`, `{total_due}`, `{next_amount}`, `{next_due}`, `{summary}`, `{receipts}`, `{link}`, `{institute}`.
