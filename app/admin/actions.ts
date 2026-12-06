@@ -1,4 +1,5 @@
 'use server';
+import { unlockUser } from '@/lib/login-guard';
 import crypto from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
@@ -103,7 +104,7 @@ export async function adminResetPassword(f: FormData): Promise<{ password?: stri
   const userId = Number(str(f, 'user_id')), pw = crypto.randomBytes(8).toString('base64url');
   const [u] = await system(async (q) => {
     const r = await q('UPDATE app_user SET password_hash=$2 WHERE id=$1 RETURNING institute_id, email', [userId, hashPassword(pw)]);
-    if (r[0]) await log(q, a.id, r[0].institute_id, 'Password reset', r[0].email); return r;
+    if (r[0]) { await unlockUser(q, userId); await log(q, a.id, r[0].institute_id, 'Password reset', r[0].email); } return r;
   });
   return u ? { password: pw } : { error: 'User not found' };
 }

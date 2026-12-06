@@ -392,3 +392,9 @@ GRANT USAGE, SELECT ON SEQUENCE teacher_id_seq, class_held_id_seq TO tcm_app;
 ALTER TABLE institute ADD COLUMN IF NOT EXISTS plan_months int;
 UPDATE institute i SET plan_months = b.months FROM (SELECT DISTINCT ON (institute_id) institute_id, plan, months FROM billing_record ORDER BY institute_id, created_at DESC) b
   WHERE b.institute_id=i.id AND b.plan=i.plan AND i.plan_months IS NULL;
+
+-- Wrong-password protection (lib/login-guard.ts): failures per email and IP, and a temporary lock with an emailed unlock link.
+CREATE TABLE IF NOT EXISTS login_failure (id bigserial PRIMARY KEY, email text NOT NULL, ip text NOT NULL, at timestamptz NOT NULL DEFAULT now());
+CREATE INDEX IF NOT EXISTS login_failure_email ON login_failure (email, at);
+CREATE INDEX IF NOT EXISTS login_failure_ip ON login_failure (ip, at);
+ALTER TABLE app_user ADD COLUMN IF NOT EXISTS locked_until timestamptz, ADD COLUMN IF NOT EXISTS unlock_hash text, ADD COLUMN IF NOT EXISTS unlock_expires timestamptz;

@@ -293,6 +293,16 @@ const ta: Record<string, string> = {
   '1 teacher': '1 ஆசிரியர்',
   'teachers': 'ஆசிரியர்கள்',
   'You have more students, staff or teachers than this plan allows': 'இந்தத் திட்டம் அனுமதிப்பதைவிட அதிக மாணவர், ஊழியர் அல்லது ஆசிரியர்கள் உள்ளனர்',
+  'Link expired': 'இணைப்பு காலாவதியானது',
+  'This unlock link has expired or was already used.': 'இந்தத் திறப்பு இணைப்பு காலாவதியானது அல்லது ஏற்கனவே பயன்படுத்தப்பட்டது.',
+  'The lock ends by itself after an hour. You can also ask the institute owner to help.': 'பூட்டு ஒரு மணி நேரத்தில் தானாக நீங்கும். நிறுவன உரிமையாளரிடமும் உதவி கேட்கலாம்.',
+  'Unlock your account': 'உங்கள் கணக்கைத் திறக்கவும்',
+  'Set a new password for': 'புதிய கடவுச்சொல் அமைக்கவும்:',
+  'New password again': 'புதிய கடவுச்சொல் மீண்டும்',
+  'Unlock and save password': 'திறந்து கடவுச்சொல்லைச் சேமி',
+  'Other devices signed in to this account will be signed out.': 'இந்தக் கணக்கில் உள்நுழைந்துள்ள மற்ற சாதனங்கள் வெளியேற்றப்படும்.',
+  'Security alert': 'பாதுகாப்பு எச்சரிக்கை',
+  'Class cancelled': 'வகுப்பு ரத்து',
 };
 export async function getT() {
   const lang: 'en' | 'ta' = (await cookies()).get('lang')?.value === 'ta' ? 'ta' : 'en';

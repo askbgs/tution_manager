@@ -333,7 +333,49 @@ with sync_playwright() as p:
     for i in range(6):
         ctx = br.new_context(extra_http_headers={'X-Forwarded-For': f'1.1.1.{i}, 10.0.0.5'}); lg = ctx.new_page(); lg.goto(B + '/login')
         lg.fill('[name=email]', 'b@test.lk'); lg.fill('[name=password]', 'wrong-pass-9'); lg.click('main form button'); lg.wait_for_selector('.note.err'); last = lg.inner_text('.note.err'); ctx.close()
-    check('Too many attempts' in last, 'faked forwarding addresses do not bypass the login limit')
+    check('Too many attempts' in last and 'Wait' in last, f'faked forwarding addresses do not bypass the login limit: {last}')
+    # ---- Wrong-password protection: alert at 3, wait 30 s / 5 min, lock at 10 with an emailed unlock link ----
+    def db(sql): return subprocess.run(['psql', os.environ['DATABASE_URL'], '-tA', '-v', 'ON_ERROR_STOP=1', '-c', sql], capture_output=True, text=True).stdout.strip()
+    def sec_msgs():
+        out = []
+        for _ in range(10):
+            st, body = api('pending'); msgs = body['messages'] if body else []
+            out += [m for m in msgs if m['kind'] == 'security']
+            if not msgs: break
+        return out
+    def try_login(pw, mail='b@test.lk'):
+        lg = br.new_context().new_page(); lg.goto(B + '/login'); lg.fill('[name=email]', mail); lg.fill('[name=password]', pw)
+        with lg.expect_navigation(): lg.click('main form button')
+        lg.wait_for_load_state('networkidle'); r = lg.inner_text('.note') if lg.locator('.note').count() else ''; url = lg.url; lg.context.close(); return r, url
+    check(db("SELECT count(*) FROM login_failure WHERE email='b@test.lk'") == '3', 'wrong tries are kept in the database (refused tries are not counted)')
+    sm = sec_msgs(); em = [m for m in sm if m['channel'] == 'email']; wa = [m for m in sm if m['channel'] == 'whatsapp']
+    check(len(em) == 1 and em[0]['recipient'] == 'b@test.lk' and 'wrong password 3 times' in em[0]['body'] and 'change your password' in em[0]['body'] and em[0]['subject'].startswith('Wrong password tries'), 'after 3 wrong tries the account holder gets an email alert')
+    check(len(wa) == 1 and wa[0]['recipient'].startswith('+94') and 'wrong password 3 times' in wa[0]['body'], 'the owner also gets a WhatsApp alert')
+    r, _ = try_login('secret-pass-1'); check('Too many attempts' in r and 'Wait' in r, f'even the right password waits after 3 wrong tries: {r}')
+    db("UPDATE login_failure SET at = at - interval '40 seconds' WHERE email='b@test.lk'")
+    r, _ = try_login('wrong-again-1'); check('Wait 30 seconds' in r, f'the 4th wrong try asks to wait 30 seconds: {r}')
+    db("UPDATE login_failure SET at = at - interval '40 seconds' WHERE email='b@test.lk'")
+    r, _ = try_login('wrong-again-2'); check('Wait 5 minutes' in r, f'the 5th wrong try asks to wait 5 minutes: {r}')
+    db("UPDATE login_failure SET at = at - interval '6 minutes' WHERE email='b@test.lk'; INSERT INTO login_failure (email, ip, at) SELECT 'b@test.lk', 'x', now() - interval '10 minutes' FROM generate_series(1,4)")
+    r, _ = try_login('wrong-again-3'); check('locked for 60 minutes' in r and 'emailed a link' in r, f'the 10th wrong try locks the account: {r}')
+    r, _ = try_login('secret-pass-1'); check('This account is locked' in r, f'a locked account refuses the right password: {r}')
+    sm = sec_msgs(); em = next((m for m in sm if m['channel'] == 'email'), None); wa = next((m for m in sm if m['channel'] == 'whatsapp'), None)
+    check(em and '/unlock/' in em['body'] and 'locked for 60 minutes' in em['body'] and em['subject'].endswith('login was locked'), 'the lock email carries an unlock link')
+    check(wa and '/unlock/' not in wa['body'] and 'emailed you a link' in wa['body'], 'the WhatsApp alert never carries the unlock link')
+    unlock = re.search(r'https?://\S+/unlock/\S+', em['body']).group(0)
+    ul = br.new_context().new_page(); ul.goto(unlock); check('b@test.lk' in ul.inner_text('main'), 'the unlock link opens a set-password page')
+    ul.fill('[name=password]', 'new-secret-22'); ul.fill('[name=password2]', 'new-secret-23')
+    with ul.expect_navigation(): ul.click('main form button')
+    check('do not match' in ul.inner_text('.note.err'), 'the two new passwords must match')
+    ul.fill('[name=password]', 'new-secret-22'); ul.fill('[name=password2]', 'new-secret-22')
+    with ul.expect_navigation(): ul.click('main form button')
+    check('Account unlocked' in ul.inner_text('.note'), 'unlock and set a new password')
+    ul.goto(unlock); check('expired or was already used' in ul.inner_text('main'), 'the unlock link works only once'); ul.context.close()
+    check(db("SELECT count(*) FROM login_failure WHERE email='b@test.lk'") == '0' and db("SELECT locked_until IS NULL FROM app_user WHERE email='b@test.lk'") == 't', 'unlocking clears the lock and the wrong tries')
+    r, url = try_login('secret-pass-1'); check('Wrong email or password' in r and '2 more tries' in r, f'the old password no longer works: {r}')
+    bp.goto(B + '/login'); bp.fill('[name=email]', 'b@test.lk'); bp.fill('[name=password]', 'new-secret-22')
+    with bp.expect_navigation(): bp.click('main form button')
+    bp.wait_for_load_state('networkidle'); check(bp.url.split('?')[0].rstrip('/') == B and db("SELECT count(*) FROM login_failure WHERE email='b@test.lk'") == '0', 'the new password signs in and clears the wrong tries')
     tp = signup('Third Institute', 'c@test.lk', act=False)
     tp.locator('.fixcontact summary').click(); tp.fill('.fixcontact [name=mobile]', '075 987 6543')
     with tp.expect_navigation(): tp.get_by_role('button', name='Save and send a new code').click()

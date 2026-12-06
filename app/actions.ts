@@ -9,6 +9,7 @@ import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { system, tenant, type Q } from '@/lib/db';
 import { normalize } from '@/lib/permissions';
+import { clearFailures, mustWait, recordFailure, unlockUser, unlockUserFor } from '@/lib/login-guard';
 import { can, checkPassword, currentUser, endOtherSessions, hashPassword, mayClass, requireUser, startSession } from '@/lib/auth';
 import { beginChallenge } from './mfa-actions';
 import { checkActivationCode, sendActivationCode } from '@/lib/activation';
@@ -20,7 +21,7 @@ import { addDays, assertStaffRoom, assertStudentRoom, PAID, PLANS, smsUsed, SMS_
 import { cents, DISTRICTS, isDate, parseCsv, phone, today, UserError } from '@/lib/util';
 import { queue, queueFeeReminders, queueTimetable } from '@/lib/reminders';
 
-const attempts = new Map<string, { n: number; until: number }>(), signups = new Map<string, number[]>();
+const signups = new Map<string, number[]>();
 /** The address added by the hosting proxy is the last one in X-Forwarded-For; earlier entries can be faked by the client. */
 async function clientIp() { const h = await headers(); return (h.get('x-forwarded-for') ?? '').split(',').map((x) => x.trim()).filter(Boolean).pop() || h.get('x-real-ip') || 'local'; }
 const email = (v: string) => { v = v.toLowerCase(); if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw new UserError('Enter a valid email address'); return v; };
@@ -97,16 +98,15 @@ export async function resendActivation() {
   redirect('/activate?' + note);
 }
 export async function login(f: FormData) {
-  const mail = str(f, 'email').toLowerCase();
-  const ip = await clientIp(), k = `${ip}|${mail}`;
-  const a = attempts.get(k);
-  if (a && a.n >= 5 && a.until > Date.now()) redirect('/login?err=' + encodeURIComponent('Too many attempts. Wait 15 minutes.'));
+  const mail = str(f, 'email').toLowerCase().slice(0, 200), ip = (await clientIp()).slice(0, 100);
+  const wait = await system((q) => mustWait(q, mail, ip));
+  if (wait) redirect('/login?err=' + encodeURIComponent(wait));
   const [u] = await system((q) => q('SELECT id,password_hash FROM app_user WHERE email=$1 AND active', [mail]));
   if (!u || !checkPassword(String(f.get('password') ?? '').slice(0, 200), u.password_hash)) {
-    attempts.set(k, { n: a && a.until > Date.now() ? a.n + 1 : 1, until: Date.now() + 9e5 });
-    redirect('/login?err=' + encodeURIComponent('Wrong email or password'));
+    const msg = await system(async (q) => recordFailure(q, mail, ip, await baseUrl()));
+    redirect('/login?err=' + encodeURIComponent(msg));
   }
-  attempts.delete(k);
+  await system((q) => clearFailures(q, mail));
   const [m] = await system((q) => q('SELECT method, phone FROM user_mfa WHERE user_id=$1 AND method IS NOT NULL', [u.id]));
   if (m) {   // two-step sign-in: the password was right, now the code
     const err = await beginChallenge(u.id, m.method, m.phone);
@@ -528,3 +528,18 @@ export async function deleteInvoice(f: FormData) {
 }
 
 const toldText = (w: ReceiptChannel[]) => w.length ? `. The receipt will be sent to the parent by ${w.map((x) => (x === 'sms' ? 'SMS' : x === 'whatsapp' ? 'WhatsApp' : 'email')).join(' and ')}.` : '';
+
+/** Unlock link from the lock email: set a new password, clear the lock, sign out other devices, sign in. */
+export async function unlockAccount(f: FormData) {
+  const token = str(f, 'token'), pw = String(f.get('password') ?? '');
+  const back = `/unlock/${encodeURIComponent(token)}`;
+  const u = await system((q) => unlockUserFor(q, token));
+  if (!u) redirect('/login?err=' + encodeURIComponent('This unlock link has expired or was already used. Wait for the lock to end, or ask the owner.'));
+  if (pw.length < 8) redirect(back + '?err=' + encodeURIComponent('The password needs at least 8 characters'));
+  if (pw !== String(f.get('password2') ?? '')) redirect(back + '?err=' + encodeURIComponent('The two passwords do not match'));
+  await system(async (q) => {
+    await q('UPDATE app_user SET password_hash=$2, session_version=session_version+1 WHERE id=$1', [u.id, hashPassword(pw.slice(0, 200))]);
+    await unlockUser(q, u.id);
+  });
+  redirect('/login?ok=' + encodeURIComponent('Account unlocked and password changed. Sign in with the new password.'));
+}

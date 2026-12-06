@@ -346,3 +346,12 @@ Menu: Classroom → Teachers (needs the "See teachers" permission; "Add and edit
 - **Weekly timetable** on each teacher's page, with hours per week and this month's held / cancelled / substitute counts.
 - **Teacher login**: "Give login" creates a staff login with the Teacher role (counts against the plan's staff limit), or link an existing staff login. With "Sees only their own classes and students" on (default), the teacher sees only their classes, batches, students and attendance, and gets a **My timetable** page with today's classes.
 - **Class log**: saving attendance marks the class as held (by the teacher who took the roll, or the class's only teacher). On the attendance page you can record a substitute ("Taken by another teacher?") or cancel the class with a reason; for today or later, parents get a "Class cancelled" message (kind `cancelled`, by their chosen channels). Undo is available.
+
+## Wrong-password protection
+Kept in the database (`login_failure`, `app_user.locked_until`), so restarts don't reset it. Rules are in `lib/login-guard.ts` (`RULES`):
+- Counted per account (email), whatever the network: after **3** wrong tries the user must wait **30 seconds** between tries, after **5** wait **5 minutes**. Even the right password waits. Wrong tries older than 1 hour are forgotten; a successful sign-in clears them.
+- At **3** wrong tries the account holder gets a security alert by email (kind `security`); for the owner also by WhatsApp to the institute mobile.
+- At **10** wrong tries sign-in is locked for **1 hour** and an email with an unlock link (`/unlock/<token>`, valid 24 hours, once) lets the real user set a new password; this also signs out other devices. WhatsApp never carries the link.
+- Per network: 30 wrong tries in 15 minutes (any emails) makes that address wait 15 minutes.
+- The platform admin's "Reset password" also clears the lock.
+Set `APP_URL` so the unlock link uses your domain. The n8n workflow needs no change (security alerts go through the same message queue).

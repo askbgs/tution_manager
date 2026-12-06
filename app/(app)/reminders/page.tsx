@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     rows: await q(`SELECT m.*, s.name FROM message m LEFT JOIN student s ON s.id=m.student_id
                     WHERE $1='all' OR m.status=$1 OR ($1='queued' AND m.status='sending') ORDER BY m.updated_at DESC, m.id DESC LIMIT 200`, [st]),
   }));
-  const kind: Record<string, string> = { before: t('Fee due soon'), overdue: t('Fee overdue'), overdue7: t('Second reminder'), absent: t('Absence alert'), course: t('Course enrolment'), custom: t('Your message'), receipt: t('Receipt'), test: t('Test email'), day_close: t('Day-end summary'), timetable: t('Class times'), timechange: t('Class time change') };
+  const kind: Record<string, string> = { before: t('Fee due soon'), overdue: t('Fee overdue'), overdue7: t('Second reminder'), absent: t('Absence alert'), course: t('Course enrolment'), custom: t('Your message'), receipt: t('Receipt'), test: t('Test email'), day_close: t('Day-end summary'), timetable: t('Class times'), timechange: t('Class time change'), security: t('Security alert'), cancelled: t('Class cancelled') };
   return <><PageHead title={t('Reminders')} sub={t('Messages to parents, sent automatically')}>
       <Link href="/reminders/send" className="btn"><Icon name="send" />{t('Send a message')}</Link>
       <Link href="/reminders/wording" className="btn secondary"><Icon name="edit" />{t('Message wording')}</Link>
@@ -37,7 +37,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     {d.rows.length === 0 ? <Empty icon="bell" title={t('No messages here')} text={t('Reminders appear here when fees fall due or a student is marked absent.')} /> :
     <div className="mlist">{d.rows.map((m) => <div key={m.id} className="mrow card">
       <div className="mtop">{m.name ? <Link href={`/students/${m.student_id}`} className="who"><Avatar name={m.name} size={36} /><span><b>{m.name}</b><small>{kind[m.kind] ?? m.kind}</small></span></Link>
-        : <span className="who"><Avatar name={m.kind === 'test' || m.kind === 'day_close' ? u.name : '?'} size={36} /><span><b>{m.kind === 'test' ? t('Test email to you') : m.kind === 'day_close' ? t('To the owner') : t('Student removed')}</b><small>{kind[m.kind] ?? m.kind}</small></span></span>}
+        : <span className="who"><Avatar name={m.kind === 'test' || m.kind === 'day_close' ? u.name : '?'} size={36} /><span><b>{m.kind === 'test' ? t('Test email to you') : m.kind === 'day_close' ? t('To the owner') : m.kind === 'security' ? m.recipient : t('Student removed')}</b><small>{kind[m.kind] ?? m.kind}</small></span></span>}
         <span className="mto"><ChannelIcon c={m.channel} /><span>{m.recipient}</span></span></div>
       <p className={`bubble ${m.channel}`}>{m.body}</p>
       <div className="mfoot"><span className={`badge ${TONE[m.status]}`}>{t(m.status[0].toUpperCase() + m.status.slice(1))}</span>
