@@ -298,3 +298,7 @@ After every payment (Fees page, course "Record payment", or the student profile)
 ## Student details
 
 Optional on the student form (and as CSV import columns `dob`, `student_email`, `whatsapp`, `address`, `city`, `country`): date of birth (the profile shows the age), student email, address, city and country, and a **WhatsApp number** if it differs from the parent phone. WhatsApp messages and the profile's WhatsApp button use that number; numbers outside Sri Lanka are written with + and the country code.
+
+## Editing or deleting a fee
+
+On the Fees page, a fee nothing has been paid towards has a ⋯ button (for staff with "Create monthly fees and change fees"): change its amount or due date, or delete it (for example a fee billed by mistake). Waiting reminders for it are cancelled and made again with the new details. A fee with any payment cannot be changed — void the payment first; a fee with a voided payment can be edited but not deleted, so the record stays.

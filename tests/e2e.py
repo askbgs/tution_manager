@@ -668,6 +668,15 @@ with sync_playwright() as p:
     a.goto(B + '/reminders'); check(f'({zid}): no class on Friday' in a.inner_text('main'), 'the message is filled in for the student')
     a.goto(B + '/reminders/send'); a.locator('[name=to][value=pick]').check(); a.fill('[name=text_en]', 'Hello all')
     check('Tick at least one student' in submit(a, a.get_by_role('button', name='Send message')), 'choosing students needs at least one ticked')
+    # ---- Edit or delete a fee before anything is paid ----
+    a.goto(B + '/fees'); check(all(a.locator('.frow.good').nth(i).locator('.fmenu').count() == 0 for i in range(a.locator('.frow.good').count())), 'paid fees cannot be edited or deleted')
+    row = a.locator('.frow', has=a.locator('.fmenu')).filter(has_not_text='Zara').first; who = row.locator('.who b').inner_text(); fid = row.locator('[name=invoice_id]').first.get_attribute('value')
+    row.locator('.fmenu > summary').click(); row.locator('.fmenu-pop [name=fee]').fill('1234.50'); row.locator('.fmenu-pop [name=due_date]').fill(now.replace(day=28).isoformat())
+    check(submit(a, row.locator('.fmenu-pop').get_by_role('button', name='Save')) == 'Fee updated', 'an unpaid fee can be edited')
+    row = a.locator('.frow', has=a.locator(f'[name=invoice_id][value="{fid}"]')).first
+    check('1,234.50' in row.inner_text() and now.replace(day=28).isoformat() in row.inner_text(), 'the new amount and due date show')
+    n0 = a.locator('.frow').count(); row.locator('.fmenu > summary').click(); row.locator('.fdel > summary').click()
+    check(submit(a, row.get_by_role('button', name='Yes, delete')) == 'Fee deleted' and a.locator('.frow').count() == n0 - 1 and a.locator(f'[name=invoice_id][value="{fid}"]').count() == 0, f'an unpaid fee can be deleted ({who})')
     a.set_viewport_size({'width': 390, 'height': 820})
     for path in ['/courses', course_url.replace(B, ''), next_url.replace(B, ''), '/fees?q=diploma', '/reminders/send', '/reminders/wording', '/reminders']:
         a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')

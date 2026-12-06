@@ -475,3 +475,35 @@ export async function deleteRole(f: FormData) {
     return 'Role deleted';
   });
 }
+/** Change the amount or due date of a fee nothing has been paid towards yet. */
+export async function editInvoice(f: FormData) {
+  const u = await requireUser({ perm: 'fees.manage' }), back = `/fees?month=${str(f, 'month')}${str(f, 'status') ? `&status=${str(f, 'status')}` : ''}`;
+  await done(back, () => tenant(u.institute_id, async (q) => {
+    const id = Number(str(f, 'invoice_id')), amount = cents(str(f, 'fee')), due = str(f, 'due_date');
+    if (amount <= 0) throw new UserError('The fee must be more than 0');
+    if (!isDate(due)) throw new UserError('Choose the due date');
+    await q('SELECT 1 FROM invoice WHERE id=$1 FOR UPDATE', [id]);
+    const [b] = await q('SELECT paid_cents FROM invoice_balance WHERE id=$1', [id]);
+    if (!b) throw new UserError('Fee not found');
+    if (b.paid_cents > 0) throw new UserError('Part of this fee is already paid, so it cannot be changed. Void the payment first.');
+    await q('UPDATE invoice SET amount_cents=$2, due_date=$3 WHERE id=$1', [id, amount, due]);
+    // Reminders already waiting were written with the old amount or date; they are made again when due.
+    await q("UPDATE message SET status='cancelled', updated_at=now() WHERE invoice_id=$1 AND status='queued'", [id]);
+    return 'Fee updated';
+  }));
+}
+/** Remove a fee nothing has been paid towards (for example billed by mistake). */
+export async function deleteInvoice(f: FormData) {
+  const u = await requireUser({ perm: 'fees.manage' }), back = `/fees?month=${str(f, 'month')}${str(f, 'status') ? `&status=${str(f, 'status')}` : ''}`;
+  await done(back, () => tenant(u.institute_id, async (q) => {
+    const id = Number(str(f, 'invoice_id'));
+    await q('SELECT 1 FROM invoice WHERE id=$1 FOR UPDATE', [id]);
+    const [p] = await q('SELECT count(*)::int AS n, count(*) FILTER (WHERE NOT voided)::int AS live FROM payment WHERE invoice_id=$1', [id]);
+    if (p.live) throw new UserError('Part of this fee is already paid, so it cannot be deleted. Void the payment first.');
+    if (p.n) throw new UserError('This fee has a voided payment, so it is kept for the records. You can change its amount instead.');
+    await q(`UPDATE message SET invoice_id=NULL, status=CASE WHEN status='queued' THEN 'cancelled' ELSE status END, updated_at=now() WHERE invoice_id=$1`, [id]);
+    const r = await q('DELETE FROM invoice WHERE id=$1 RETURNING id', [id]);
+    if (!r.length) throw new UserError('Fee not found');
+    return 'Fee deleted';
+  }));
+}

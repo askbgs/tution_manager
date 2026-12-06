@@ -4,7 +4,7 @@ import { can, requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { isDate, money, today } from '@/lib/util';
-import { createInvoices, pay } from '../../actions';
+import { createInvoices, deleteInvoice, editInvoice, pay } from '../../actions';
 import { Icon } from '../../icons';
 import { Avatar } from '../../student-ui';
 import { Empty, Kpi, Notice, PageHead, Seg, type SP } from '../../ui';
@@ -58,6 +58,18 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
             <span className="amt"><em>LKR</em><input name="amount" inputMode="decimal" aria-label={t('Amount')} defaultValue={r.balance_cents / 100} /></span>
             <select name="method" aria-label={t('Method')}><option value="cash">{t('Cash')}</option><option value="bank">{t('Bank')}</option><option value="other">{t('Other')}</option></select><button>{t('Pay')}</button></form>
           : <span className="badge good big"><Icon name="check" />{t('Paid')}</span>}</span>
-        <span className="frec">{r.receipts?.map((p: any) => <Link key={p.id} href={`/receipts/${p.id}`} className="rchip"><Icon name="receipt" />#{p.no}</Link>)}</span>
+        <span className="frec">{r.receipts?.map((p: any) => <Link key={p.id} href={`/receipts/${p.id}`} className="rchip"><Icon name="receipt" />#{p.no}</Link>)}
+          {can(u, 'fees.manage') && Number(r.paid_cents) === 0 && <details className="fmenu"><summary className="iconbtn" aria-label={t('Edit or delete this fee')} title={t('Edit or delete this fee')}><Icon name="more" /></summary>
+            <div className="fmenu-pop">
+              <form action={editInvoice} className="stackform"><input type="hidden" name="invoice_id" value={r.id} /><input type="hidden" name="month" value={month} /><input type="hidden" name="status" value={status === 'all' ? '' : status} />
+                <b>{t('Edit fee')}</b>
+                <label className="field"><span>{t('Amount (LKR)')}</span><input name="fee" inputMode="decimal" required defaultValue={(r.amount_cents / 100).toFixed(2)} /></label>
+                <label className="field"><span>{t('Due date')}</span><input name="due_date" type="date" required defaultValue={r.due_date} /></label>
+                <button className="sm"><Icon name="check" />{t('Save')}</button></form>
+              <details className="fdel"><summary className="linkbtn danger-text">{t('Delete this fee')}</summary>
+                <form action={deleteInvoice}><input type="hidden" name="invoice_id" value={r.id} /><input type="hidden" name="month" value={month} /><input type="hidden" name="status" value={status === 'all' ? '' : status} />
+                  <p className="muted small">{t('Removes this fee for')} {r.name}. {t('Nothing has been paid on it.')}</p>
+                  <button className="danger sm"><Icon name="trash" />{t('Yes, delete')}</button></form></details>
+            </div></details>}</span>
       </div>; })}</div></>}</>;
 }
