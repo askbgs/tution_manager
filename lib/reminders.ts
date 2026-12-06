@@ -49,7 +49,7 @@ export async function queue(q: Q, studentId: number, kind: Kind, key: string, { 
   return n;
 }
 async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, { cls: clsName, date = '', invoiceId = null, amount, time, sessions = [], bill, course, text }: Opts) {
-  const to = channel === 'email' ? s.parent_email : s.parent_phone;
+  const to = channel === 'email' ? s.parent_email : channel === 'whatsapp' ? s.whatsapp || s.parent_phone : s.parent_phone;
   if (!to) return 0;
   const times = summary(sessions, s.language);
   if ((kind === 'timetable' || kind === 'timechange') && !times) return 0;
@@ -75,10 +75,11 @@ async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, 
     : kind === 'custom' ? [s.name, body, s.institute]
     : [s.name, cls, money(amount!), date, s.institute];
   const r = await q(
-    `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,sms_units,status,error) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+    `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,sms_units,status,error,subject) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
      ON CONFLICT (institute_id,dedupe_key) DO UPDATE SET status=EXCLUDED.status, error=EXCLUDED.error, sms_units=EXCLUDED.sms_units, body=EXCLUDED.body, recipient=EXCLUDED.recipient, channel=EXCLUDED.channel, language=EXCLUDED.language, params=EXCLUDED.params, updated_at=now()
        WHERE message.status='cancelled' RETURNING id`,
-    [s.institute_id, s.id, invoiceId, key, kind, channel, to, body, s.language, JSON.stringify(params), units, state, why]);
+    [s.institute_id, s.id, invoiceId, key, kind, channel, to, body, s.language, JSON.stringify(params), units, state, why,
+     kind === 'course' ? `${lang === 'ta' ? 'பாடநெறிச் சேர்க்கை' : 'Course enrolment'} - ${s.name}` : kind === 'custom' ? `${s.institute}: ${lang === 'ta' ? 'அறிவித்தல்' : 'message about'} ${s.name}` : null]);
   return r.length;
 }
 

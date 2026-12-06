@@ -3,6 +3,8 @@ import { requireUser } from '@/lib/auth';
 import { tenant, type Q } from '@/lib/db';
 import { done, need, str } from '@/lib/action';
 import { assignStudentCode, cleanCode } from '@/lib/codes';
+import { queueReceiptEmail } from '@/lib/receipt-mail';
+import { baseUrl } from '@/lib/receipt-link';
 import { cancelFutureBills, createCourseBills, endsOn, monthPlus, monthsPassed, readTerms } from '@/lib/courses';
 import { queue } from '@/lib/reminders';
 import { cents, isDate, today, UserError } from '@/lib/util';
@@ -155,15 +157,17 @@ export async function payCourse(f: FormData) {
     const owed = open.reduce((a, r) => a + Number(r.balance_cents), 0);
     if (!owed) throw new UserError('Nothing is owed for this course');
     if (left > owed) throw new UserError(`That is more than the LKR ${(owed / 100).toFixed(2)} still owed for this course`);
-    const method = ['cash', 'bank', 'other'].includes(str(f, 'method')) ? str(f, 'method') : 'cash', nums: number[] = [];
+    const method = ['cash', 'bank', 'other'].includes(str(f, 'method')) ? str(f, 'method') : 'cash', nums: number[] = [], pids: number[] = [];
     for (const r of open) {
       if (left <= 0) break;
       const amt = Math.min(left, Number(r.balance_cents));
       const [{ receipt_seq }] = await q('UPDATE institute SET receipt_seq=receipt_seq+1 WHERE id=$1 RETURNING receipt_seq', [u.institute_id]);
-      await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on,recorded_by) VALUES ($1,$2,$3,$4,$5,$6,$7)', [u.institute_id, r.id, receipt_seq, amt, method, today(), u.id]);
+      const [p] = await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on,recorded_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [u.institute_id, r.id, receipt_seq, amt, method, today(), u.id]);
+      pids.push(p.id);
       if (amt === Number(r.balance_cents)) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE invoice_id=$1 AND status='queued'", [r.id]);
       nums.push(receipt_seq); left -= amt;
     }
-    return `Payment recorded, receipt${nums.length > 1 ? 's' : ''} ${nums.length > 1 ? `${nums[0]}–${nums[nums.length - 1]}` : nums[0]}`;
+    const mailed = await queueReceiptEmail(q, pids, await baseUrl());
+    return `Payment recorded, receipt${nums.length > 1 ? 's' : ''} ${nums.length > 1 ? `${nums[0]}–${nums[nums.length - 1]}` : nums[0]}${mailed ? '. The receipt will be emailed to the parent.' : ''}`;
   }));
 }

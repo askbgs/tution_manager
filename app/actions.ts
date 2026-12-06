@@ -1,5 +1,7 @@
 'use server';
 import { assignStudentCode, cleanCode } from '@/lib/codes';
+import { queueReceiptEmail } from '@/lib/receipt-mail';
+import { baseUrl } from '@/lib/receipt-link';
 import { readLogo } from '@/lib/logo';
 import { parseSlots, span, summary } from '@/lib/schedule';
 import { cookies, headers } from 'next/headers';
@@ -160,19 +162,35 @@ function channelsOf(f: FormData) {
   const raw = [...f.getAll('channels').map(String), str(f, 'channel')].join(' ').toLowerCase().split(/[\s;,|+/&]+/).map((x) => (x === 'mail' || x === 'e-mail' ? 'email' : x === 'wa' ? 'whatsapp' : x));
   return CHANNELS.filter((c) => raw.includes(c));
 }
+/** A WhatsApp number: a Sri Lankan mobile, or any international number written with + and the country code. */
+function waPhone(v: string) {
+  const x = v.replace(/[\s()-]/g, '');
+  if (!x) return null;
+  if (/^\+\d{8,15}$/.test(x) && !x.startsWith('+94')) return x;
+  try { return phone(x); } catch { throw new UserError(`Invalid WhatsApp number: ${v}. For a number outside Sri Lanka, start with + and the country code.`); }
+}
+/** Optional student details: date of birth, student email, WhatsApp number, address. */
+function detailValues(f: FormData) {
+  const dob = str(f, 'dob');
+  if (dob && (!isDate(dob) || dob > today() || dob < '1920-01-01')) throw new UserError('Check the date of birth');
+  return [dob || null, str(f, 'student_email') ? email(str(f, 'student_email')) : null, waPhone(str(f, 'whatsapp')),
+    str(f, 'address').slice(0, 200) || null, str(f, 'city').slice(0, 60) || null, str(f, 'country').slice(0, 60) || null];
+}
+const DETAILS_SQL = 'UPDATE student SET dob=$2, student_email=$3, whatsapp=$4, address=$5, city=$6, country=$7 WHERE id=$1';
 function studentValues(f: FormData, form = true) {
   const channels = channelsOf(f);
   if (!channels.length) { if (form) throw new UserError('Choose at least one way to send messages: WhatsApp, SMS or Email'); channels.push('whatsapp'); }
   const mail = str(f, 'parent_email') ? email(str(f, 'parent_email')) : null, tel = phone(str(f, 'parent_phone'));
   const consent = f.get('consent') === 'on';
-  if (consent && channels.some((c) => c !== 'email') && !tel) throw new UserError(`Add the parent phone for ${channels.filter((c) => c !== 'email').map((c) => (c === 'sms' ? 'SMS' : 'WhatsApp')).join(' and ')}`);
+  const wa = waPhone(str(f, 'whatsapp')), missing = channels.filter((c) => (c === 'sms' && !tel) || (c === 'whatsapp' && !tel && !wa));
+  if (consent && missing.length) throw new UserError(`Add the parent phone for ${missing.map((c) => (c === 'sms' ? 'SMS' : 'WhatsApp')).join(' and ')}`);
   if (consent && channels.includes('email') && !mail) throw new UserError('Add the parent email to send messages by email');
   return [need(f, 'name', 'Name'), str(f, 'parent_name') || null, tel, mail, channels[0], str(f, 'language') === 'en' ? 'en' : 'ta', consent, channels];
 }
 export async function saveStudent(f: FormData) {
   const u = await requireUser({ perm: 'students.edit' }), id = Number(str(f, 'id'));
   await done(id ? `/students/${id}/edit` : '/students/new', () => tenant(u.institute_id, async (q) => {
-    const v = studentValues(f);
+    const v = studentValues(f), det = detailValues(f);
     if (id) {
       const [was] = await q('SELECT active FROM student WHERE id=$1', [id]);
       if (was && !was.active && f.get('active') === 'on') await assertStudentRoom(q, u.institute_id);
@@ -180,10 +198,12 @@ export async function saveStudent(f: FormData) {
       const r = await q(`UPDATE student SET name=$2,parent_name=$3,parent_phone=$4,parent_email=$5,channel=CASE WHEN channel = ANY($9::text[]) THEN channel ELSE $6 END,language=$7,consent=$8,channels=$9,active=$10
         WHERE id=$1 RETURNING id`, [id, ...v, f.get('active') === 'on']);
       if (!r.length) throw new UserError('Student not found');
+      await q(DETAILS_SQL, [id, ...det]);
       return { to: `/students/${id}`, msg: 'Saved' };
     }
     await assertStudentRoom(q, u.institute_id);
     const [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent,channels) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [u.institute_id, ...v]);
+    await q(DETAILS_SQL, [s.id, ...det]);
     return { to: `/students/${s.id}`, msg: 'Student added' };
   }));
 }
@@ -194,7 +214,13 @@ export async function createStudent(f: FormData): Promise<{ error: string }> {
   let id: number;
   try {
     await assertActive();
-    id = await tenant(u.institute_id, async (q) => (await assertStudentRoom(q, u.institute_id), await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent,channels) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [u.institute_id, ...studentValues(f)]))[0].id);
+    const v = studentValues(f), det = detailValues(f);
+    id = await tenant(u.institute_id, async (q) => {
+      await assertStudentRoom(q, u.institute_id);
+      const [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent,channels) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [u.institute_id, ...v]);
+      await q(DETAILS_SQL, [s.id, ...det]);
+      return s.id;
+    });
   } catch (e) { return { error: errorText(e) }; }
   revalidatePath('/', 'layout');
   redirect(`/students/${id}?ok=${encodeURIComponent('Student added')}`);
@@ -213,16 +239,17 @@ export async function importStudents(f: FormData) {
       for (const [i, r] of rows.entries()) {
         const get = (c: string) => (r[cols.indexOf(c)] ?? '').trim();
         const form = new FormData();
-        for (const c of ['name', 'parent_name', 'parent_phone', 'parent_email', 'language']) form.set(c, get(c));
+        for (const c of ['name', 'parent_name', 'parent_phone', 'parent_email', 'language', 'dob', 'student_email', 'whatsapp', 'address', 'city', 'country']) form.set(c, get(c));
         form.set('channel', get('channel') || get('channels'));
         if (/^(yes|y|true|1)$/i.test(get('consent'))) form.set('consent', 'on');
-        let v: unknown[];
-        try { v = studentValues(form, false); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message}. Nothing was imported.`); }
+        let v: unknown[], det: unknown[];
+        try { v = studentValues(form, false); det = detailValues(form); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message}. Nothing was imported.`); }
         let [s] = await q('SELECT id FROM student WHERE lower(name)=lower($1) AND parent_phone IS NOT DISTINCT FROM $2', [v[0], v[2]]);
         if (s) skipped++;
         else {
           try { await assertStudentRoom(q, u.institute_id); } catch (e: any) { throw new UserError(`Row ${i + 2}: ${e.message} Nothing was imported.`); }
-          [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent,channels) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [u.institute_id, ...v]); added++; }
+          [s] = await q('INSERT INTO student (institute_id,name,parent_name,parent_phone,parent_email,channel,language,consent,channels) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id', [u.institute_id, ...v]); added++;
+          await q(DETAILS_SQL, [s.id, ...det]); }
         if (get('class')) {
           const [c] = await q('SELECT id, course_id FROM class WHERE lower(name)=lower($1)', [get('class')]);
           if (!c) throw new UserError(`Row ${i + 2}: class "${get('class')}" does not exist. Nothing was imported.`);
@@ -323,9 +350,10 @@ export async function pay(f: FormData) {
     if (amount <= 0 || amount > b.balance_cents) throw new UserError('Amount must be more than 0 and not more than the balance');
     const [{ receipt_seq }] = await q('UPDATE institute SET receipt_seq=receipt_seq+1 WHERE id=$1 RETURNING receipt_seq', [u.institute_id]);
     const method = ['cash', 'bank', 'other'].includes(str(f, 'method')) ? str(f, 'method') : 'cash';
-    await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on,recorded_by) VALUES ($1,$2,$3,$4,$5,$6,$7)', [u.institute_id, id, receipt_seq, amount, method, today(), u.id]);
+    const [p] = await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on,recorded_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [u.institute_id, id, receipt_seq, amount, method, today(), u.id]);
     if (amount === b.balance_cents) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE invoice_id=$1 AND status='queued'", [id]);
-    return `Payment recorded, receipt ${receipt_seq}`;
+    const mailed = await queueReceiptEmail(q, [p.id], await baseUrl());
+    return `Payment recorded, receipt ${receipt_seq}${mailed ? '. The receipt will be emailed to the parent.' : ''}`;
   }));
 }
 export async function voidPayment(f: FormData) {
@@ -362,6 +390,7 @@ export async function saveSettings(f: FormData) {
     await tenant(u.institute_id, async (q) => {
       if (str(f, 'code') && !cleanCode(str(f, 'code'))) throw new UserError('Student ID letters must be exactly 2 letters (A–Z)');
       await q('UPDATE institute SET name=$2,phone=$3,due_day=$4,remind_before=$5,tagline=$6,address=$7,code=$8 WHERE id=$1', [u.institute_id, need(f, 'name', 'Name'), str(f, 'phone') || null, due, before, tagline, address, cleanCode(str(f, 'code'))]);
+      if (f.has('email_receipts_shown')) await q('UPDATE institute SET email_receipts=$2 WHERE id=$1', [u.institute_id, f.get('email_receipts') === 'on']);
       if (logo) await q('UPDATE institute SET logo=$2,logo_type=$3 WHERE id=$1', [u.institute_id, logo.data, logo.type]);
       else if (f.get('remove_logo') === 'on') await q('UPDATE institute SET logo=NULL,logo_type=NULL WHERE id=$1', [u.institute_id]);
     });

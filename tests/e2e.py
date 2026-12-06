@@ -641,6 +641,25 @@ with sync_playwright() as p:
     a.goto(B + '/settings'); a.fill('[name=code]', 'tq'); submit(a, a.locator('.savebar button').first)
     a.goto(B + '/settings'); check(a.input_value('[name=code]') == 'TQ', 'institute ID letters are saved in capitals')
     a.goto(zara); check(a.locator('.sid.lg').inner_text() == zid, 'existing IDs do not change')
+    # ---- More student details, WhatsApp number, emailed receipts ----
+    a.goto(zara + '/edit'); a.fill('[name=whatsapp]', '123')
+    check('Invalid WhatsApp number' in submit(a, a.get_by_role('button', name='Save changes')), 'a bad WhatsApp number is refused')
+    a.fill('[name=whatsapp]', '+44 7700 900123'); a.fill('[name=dob]', '2012-03-15'); a.fill('[name=student_email]', 'zara@test.lk')
+    a.fill('[name=address]', '12 Main Street'); a.fill('[name=city]', 'Trincomalee'); a.fill('[name=country]', 'Sri Lanka'); a.fill('[name=parent_email]', 'zara.parent@test.lk')
+    check(submit(a, a.get_by_role('button', name='Save changes')) == 'Saved', 'student details save')
+    det = a.inner_text('.sdetails'); check('15 March 2012' in det and 'years' in det and 'zara@test.lk' in det and '+447700900123' in det and '12 Main Street, Trincomalee, Sri Lanka' in det, f'profile shows date of birth, age, email, WhatsApp and address: {det}')
+    check('wa.me/447700900123' in a.locator('a', has_text='WhatsApp').first.get_attribute('href'), 'WhatsApp button uses the WhatsApp number')
+    a.goto(next_url); row = a.locator('.croster li', has_text='Zara New'); row.locator('summary', has_text='Record payment').click(); row.locator('[name=amount]').fill('1000')
+    r = submit(a, row.get_by_role('button', name='Save')); check('emailed to the parent' in r, f'paying sends the receipt to the parent email: {r}')
+    a.goto(B + '/reminders'); bub = [x for x in a.locator('.bubble').all_inner_texts() if 'We received LKR 1,000.00 for Zara New' in x]
+    check(len(bub) == 1 and '/r/' in bub[0] and 'Still due' in bub[0], f'the receipt email lists the receipt, a link and what is still due: {bub[:1]}')
+    link = _re2.search(r'(https?://\S+/r/\S+)', bub[0]).group(1) if bub else B + '/r/x'
+    pub = br.new_context().new_page(); pub.goto(link); check('Zara New' in pub.inner_text('body') and 'LKR 1,000.00' in pub.inner_text('.receipt'), 'the parent opens the receipt without signing in')
+    r404 = pub.goto(link[:-3] + 'abc'); check(r404.status == 404, 'a changed receipt link does not open'); pub.context.close()
+    a.goto(B + '/settings'); a.locator('[name=email_receipts]').uncheck(); submit(a, a.locator('.savebar button').first)
+    a.goto(next_url); row = a.locator('.croster li', has_text='Zara New'); row.locator('summary', has_text='Record payment').click(); row.locator('[name=amount]').fill('500')
+    r = submit(a, row.get_by_role('button', name='Save')); check('Payment recorded' in r and 'emailed' not in r, 'emailed receipts can be turned off')
+    a.goto(B + '/settings'); a.locator('[name=email_receipts]').check(); submit(a, a.locator('.savebar button').first)
     # A message written by the institute, to a class / chosen students
     a.goto(B + '/reminders/send'); a.locator('.pickstudents summary').click(); a.locator('.picklist label', has_text='Zara New').locator('input').check()
     a.locator('[name=to][value=pick]').check(); a.fill('[name=text_en]', 'Dear {parent}, {student} ({student_id}): no class on Friday. - {institute}')

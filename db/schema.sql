@@ -316,3 +316,11 @@ CREATE POLICY tenant ON broadcast TO tcm_app USING (institute_id = NULLIF(curren
 GRANT SELECT, INSERT, UPDATE ON broadcast TO tcm_app;
 GRANT USAGE, SELECT ON SEQUENCE broadcast_id_seq TO tcm_app;
 GRANT UPDATE (code, student_seq, msg_templates) ON institute TO tcm_app;
+
+-- ---------- More student details, a separate WhatsApp number, and emailed receipts ----------
+ALTER TABLE student ADD COLUMN IF NOT EXISTS dob date, ADD COLUMN IF NOT EXISTS student_email text, ADD COLUMN IF NOT EXISTS whatsapp text,
+  ADD COLUMN IF NOT EXISTS address text, ADD COLUMN IF NOT EXISTS city text, ADD COLUMN IF NOT EXISTS country text;
+-- Email subject chosen by the app (n8n falls back to its own subjects when this is empty).
+ALTER TABLE message ADD COLUMN IF NOT EXISTS subject text;
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS email_receipts boolean NOT NULL DEFAULT true;
+GRANT UPDATE (email_receipts) ON institute TO tcm_app;

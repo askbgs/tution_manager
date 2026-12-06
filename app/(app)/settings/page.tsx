@@ -28,7 +28,9 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <Field label={t('Address')}><textarea name="address" rows={2} maxLength={250} defaultValue={d.i.address ?? ''} placeholder="No. 12, Main Street, Trincomalee" /></Field></fieldset>
       <fieldset className="card"><legend><span className="lico"><Icon name="bell" /></span><span><b>{t('Fees and reminders')}</b><small>{t('When monthly fees fall due and when parents are reminded')}</small></span></legend>
         <div className="fgrid"><Field label={t('Fee due day of month')} hint={t('1 to 28')}><input type="number" name="due_day" min={1} max={28} defaultValue={d.i.due_day} /></Field>
-          <Field label={t('Remind days before due')} hint={t('0 to 20. Overdue reminders follow on the day after and a week after.')}><input type="number" name="remind_before" min={0} max={20} defaultValue={d.i.remind_before} /></Field></div></fieldset>
+          <Field label={t('Remind days before due')} hint={t('0 to 20. Overdue reminders follow on the day after and a week after.')}><input type="number" name="remind_before" min={0} max={20} defaultValue={d.i.remind_before} /></Field></div>
+        <input type="hidden" name="email_receipts_shown" value="1" />
+        <label className="toggle-row"><input type="checkbox" name="email_receipts" defaultChecked={d.i.email_receipts} /><span><b>{t('Email the receipt to the parent after each payment')}</b><small>{t('Sent to the parent email with a link to view or print the receipt')}</small></span></label></fieldset>
       <div className="savebar"><button>{t('Save')}</button></div>
     </form>
     <Link href="/team" className="card linkcard"><span className="lico"><Icon name="users" /></span><span><b>{t('Team & roles')}</b><small>{t('Add staff and choose what each role can see and do')}</small></span><Icon name="chevron" /></Link></div>;

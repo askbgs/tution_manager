@@ -25,7 +25,14 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   if (!d.s) notFound();
   const s = d.s, owed = d.fees.reduce((a, f) => a + (f.due_date < today() ? f.balance_cents : 0), 0);
   const pct = d.att.length ? Math.round((100 * d.att.filter((a) => a.present).length) / d.att.length) : null;
-  const wa = s.parent_phone ? `https://wa.me/${s.parent_phone.replace('+', '')}` : null;
+  const waNo = s.whatsapp || s.parent_phone, wa = waNo ? `https://wa.me/${waNo.replace('+', '')}` : null;
+  const age = s.dob ? (() => { const [y, m, dd] = s.dob.split('-').map(Number), [ty, tm, td] = today().split('-').map(Number); return ty - y - (tm < m || (tm === m && td < dd) ? 1 : 0); })() : null;
+  const details: [string, string, string][] = [
+    ...(s.dob ? [['calendar', t('Date of birth'), `${new Date(s.dob + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} · ${age} ${t('years')}`] as [string, string, string]] : []),
+    ...(s.student_email ? [['mail', t('Student email'), s.student_email] as [string, string, string]] : []),
+    ...(s.whatsapp ? [['chat', t('WhatsApp number'), s.whatsapp] as [string, string, string]] : []),
+    ...(s.address || s.city || s.country ? [['home', t('Address'), [s.address, s.city, s.country].filter(Boolean).join(', ')] as [string, string, string]] : []),
+  ];
   return <>
     <Link href="/students" className="backlink"><Icon name="back" />{t('Students')}</Link>
     <Notice sp={await searchParams} />
@@ -41,6 +48,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {s.parent_email && <a className="btn secondary" href={`mailto:${s.parent_email}`}><Icon name="mail" />{t('Email')}</a>}
       </div>
     </section>
+    {details.length > 0 && <section className="card sdetails">{details.map(([ic, k, v]) => <div key={k}><span className="ico"><Icon name={ic} /></span><span><small>{k}</small><b>{v}</b></span></div>)}</section>}
     <div className="kpis">
       {can(u, 'fees') && <div className="card kpi"><span className={`ico ${owed ? 'bad' : 'good'}`}><Icon name="wallet" /></span><div><small>{t('Overdue')}</small><b>{money(owed)}</b></div></div>}
       <div className="card kpi"><span className="ico"><Icon name="check" /></span><div><small>{t('Attendance')} ({d.att.length})</small><b>{pct === null ? '—' : `${pct}%`}</b></div></div>

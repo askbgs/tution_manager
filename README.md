@@ -286,3 +286,15 @@ IDs show on the student list and profile, fees, course rosters and receipts, and
 - **Send a message** (Reminders → Send a message): write a message in English and, optionally, Tamil, and send it to all active students, students with overdue fees, one class or course batch, or chosen students. It goes by each parent's chosen ways (WhatsApp, SMS, email), only to parents who agreed to messages. SMS counts against the plan's allowance. The last 10 sent messages are listed.
 - **Message wording** (Reminders → Message wording): replace the built-in text of the automatic messages (fee reminders, overdue notices, absence alerts, class times, time changes, course enrolment) in English and Tamil. An empty box uses the built-in wording shown in it.
 - Words in curly brackets are filled in for each student: `{student}`, `{student_id}`, `{parent}`, `{class}`, `{amount}`, `{date}`, `{time}`, `{times}`, `{plan}`, `{institute}`.
+
+## Emailed receipts
+
+After every payment (Fees page, course "Record payment", or the student profile) the parent gets an email with the receipt number, amount, what it was for, what is still due, and a link to view or print the receipt without signing in. A course payment that covers several bills sends one email listing each receipt.
+- Sent through the n8n "parent reminders" workflow like other messages (within about 10 minutes, 7am–11pm). The email subject comes from the app (`subject` in `/api/automation/pending`).
+- Goes to the parent email even if the parent did not agree to reminders, because it is part of the payment. Turn it off in Settings → "Email the receipt to the parent after each payment".
+- Set `APP_URL` so the links use your public address (otherwise the address the staff member used is taken).
+- Receipt links are signed (`/r/<id>.<signature>`); a changed link does not open.
+
+## Student details
+
+Optional on the student form (and as CSV import columns `dob`, `student_email`, `whatsapp`, `address`, `city`, `country`): date of birth (the profile shows the age), student email, address, city and country, and a **WhatsApp number** if it differs from the parent phone. WhatsApp messages and the profile's WhatsApp button use that number; numbers outside Sri Lanka are written with + and the country code.
