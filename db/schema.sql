@@ -324,3 +324,18 @@ ALTER TABLE student ADD COLUMN IF NOT EXISTS dob date, ADD COLUMN IF NOT EXISTS 
 ALTER TABLE message ADD COLUMN IF NOT EXISTS subject text;
 ALTER TABLE institute ADD COLUMN IF NOT EXISTS email_receipts boolean NOT NULL DEFAULT true;
 GRANT UPDATE (email_receipts) ON institute TO tcm_app;
+
+-- ---------- Email design: HTML templates for emails to parents ----------
+CREATE TABLE IF NOT EXISTS email_template (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE,
+  name text NOT NULL, html text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE email_template ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant ON email_template;
+CREATE POLICY tenant ON email_template TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int);
+GRANT SELECT, INSERT, UPDATE, DELETE ON email_template TO tcm_app;
+GRANT USAGE, SELECT ON SEQUENCE email_template_id_seq TO tcm_app;
+-- 'plain', 'sample:<key>' or 'custom:<id>'
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS email_design text NOT NULL DEFAULT 'sample:clean';
+GRANT UPDATE (email_design) ON institute TO tcm_app;
+ALTER TABLE message ADD COLUMN IF NOT EXISTS html text;
+ALTER TABLE message ALTER COLUMN student_id DROP NOT NULL;

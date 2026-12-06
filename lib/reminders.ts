@@ -1,6 +1,8 @@
 import type { Q } from './db';
 import { money } from './util';
 import { billPart } from './courses';
+import { emailHtml } from './email-design';
+import { baseUrl } from './receipt-link';
 import { PLANS, smsUnits, smsUsed, SMS_OVER } from './plans';
 import { summary, type Session } from './schedule';
 
@@ -74,12 +76,15 @@ async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, 
     : kind === 'course' ? [s.name, cls, date, times || '-', plan, s.institute]
     : kind === 'custom' ? [s.name, body, s.institute]
     : [s.name, cls, money(amount!), date, s.institute];
+  const subject = `${(lang === 'ta' ? SUBJECT_TA : SUBJECT_EN)[kind]}${kind === 'custom' ? '' : ` - ${s.name}`}`.replace('{institute}', s.institute);
+  let html: string | null = null;
+  if (channel === 'email') { let base = ''; try { base = await baseUrl(); } catch { /* no request: links without address */ } html = await emailHtml(q, s.institute_id, subject, body, base); }
   const r = await q(
-    `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,sms_units,status,error,subject) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+    `INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,sms_units,status,error,subject,html) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)
      ON CONFLICT (institute_id,dedupe_key) DO UPDATE SET status=EXCLUDED.status, error=EXCLUDED.error, sms_units=EXCLUDED.sms_units, body=EXCLUDED.body, recipient=EXCLUDED.recipient, channel=EXCLUDED.channel, language=EXCLUDED.language, params=EXCLUDED.params, updated_at=now()
        WHERE message.status='cancelled' RETURNING id`,
     [s.institute_id, s.id, invoiceId, key, kind, channel, to, body, s.language, JSON.stringify(params), units, state, why,
-     kind === 'course' ? `${lang === 'ta' ? 'பாடநெறிச் சேர்க்கை' : 'Course enrolment'} - ${s.name}` : kind === 'custom' ? `${s.institute}: ${lang === 'ta' ? 'அறிவித்தல்' : 'message about'} ${s.name}` : null]);
+     subject, html]);
   return r.length;
 }
 
@@ -122,3 +127,6 @@ export function defaultWording(kind: Exclude<Kind, 'custom'>, lang: 'en' | 'ta')
   return TEXT[lang][kind]({ student: '{student}', cls: '{class}', institute: '{institute}', amount: AMT, date: '{date}', time: '{time}', times: '{times}', plan: '{plan}' }).replace(money(AMT), '{amount}');
 }
 export const WORDING_KINDS = ['before', 'overdue', 'overdue7', 'absent', 'timetable', 'timechange', 'course'] as const;
+
+const SUBJECT_EN: Record<Kind, string> = { before: 'Fee reminder', overdue: 'Fee overdue', overdue7: 'Second reminder: fee unpaid', absent: 'Absence notice', timetable: 'Class times', timechange: 'Class time change', course: 'Course enrolment', custom: 'Message from {institute}' };
+const SUBJECT_TA: Record<Kind, string> = { before: 'கட்டண நினைவூட்டல்', overdue: 'கட்டணம் தாமதம்', overdue7: 'இரண்டாவது நினைவூட்டல்: கட்டணம் செலுத்தப்படவில்லை', absent: 'வரவின்மை அறிவித்தல்', timetable: 'வகுப்பு நேரங்கள்', timechange: 'வகுப்பு நேர மாற்றம்', course: 'பாடநெறிச் சேர்க்கை', custom: '{institute} இலிருந்து செய்தி' };

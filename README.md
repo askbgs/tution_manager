@@ -309,3 +309,11 @@ On the Fees page, a fee nothing has been paid towards has a ⋯ button (for staf
 - When paying less than the balance on the Fees page, an optional "Balance due by" date appears: set it to give the rest a new due date (reminders follow the new date). Leave it as it is to keep the current due date.
 - A student who chose **Full upfront** for a course pays the full course fee in one go: the amount is locked on the Fees page, and a smaller amount is refused (also for "Record payment" on the course pages).
 - Receipts (page, print and email) show the fee's due date and the balance left on it. The receipt email also gives the total still to pay and the next payment with its due date.
+
+## Email design (HTML emails)
+
+Reminders → **Email design**. Available on the Institute and Centre plans and during the free trial; on the Teacher plan emails are sent as plain text.
+- **Ready-made designs**: Clean (default), Colour banner, Friendly card, Formal letter, or Plain text. Each shows a preview with your logo and details; **Send me a test** emails a sample to you through n8n.
+- **Your templates** (separate editor, up to 20): write or paste HTML, or **Copy and edit** a ready-made design, with a live computer/phone preview. Words in double curly brackets are filled in: `{{body}}` (the message, required), `{{subject}}`, `{{institute}}`, `{{logo}}`, `{{logo_url}}`, `{{tagline}}`, `{{phone}}`, `{{address}}`, `{{year}}`. Scripts, forms and click handlers are removed.
+- Every email to parents (reminders, receipts, course enrolment, your messages) is sent with the design as HTML plus the plain text. The logo in emails is served from `/l/<institute id>`, so set `APP_URL`.
+- n8n: the "parent reminders" workflow's Send email step sends `html` (or the plain message wrapped in simple HTML) and `text`.

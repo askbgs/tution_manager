@@ -1,6 +1,7 @@
 import type { Q } from './db';
 import { billLabel, billPart } from './courses';
 import { receiptToken } from './receipt-link';
+import { emailHtml } from './email-design';
 import { money } from './util';
 
 /**
@@ -37,8 +38,9 @@ export async function queueReceiptEmail(q: Q, paymentIds: number[], base: string
     ? `${f.parent_name ? `அன்புள்ள ${f.parent_name},` : 'அன்புள்ள பெற்றோரே,'}\n\n${who} க்காக ${f.paid_on} அன்று ${money(total)} பெற்றுக்கொண்டோம். நன்றி.\n\n${lines}\n\n${summary}${owed > 0 ? `\n(தாமதமானது: ${money(owed)})` : ''}\n\n- ${f.inst}`
     : `${f.parent_name ? `Dear ${f.parent_name},` : 'Dear parent,'}\n\nThank you. We received ${money(total)} for ${who} on ${f.paid_on}.\n\n${lines}\n\n${summary}${owed > 0 ? `\n(Overdue now: ${money(owed)})` : ''}${base ? '\n\nOpen a link above to view or print the receipt.' : ''}\n\n- ${f.inst}`;
   const subject = `${ta ? 'கட்டணப் பற்றுச்சீட்டு' : 'Payment receipt'} #${String(f.receipt_no).padStart(5, '0')}${rows.length > 1 ? `–${String(rows[rows.length - 1].receipt_no).padStart(5, '0')}` : ''} - ${f.name} - ${f.inst}`;
-  const r = await q(`INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,subject)
-    VALUES ($1,$2,NULL,$3,'receipt','email',$4,$5,$6,$7,$8) ON CONFLICT (institute_id,dedupe_key) DO NOTHING RETURNING id`,
-    [f.institute_id, f.student_id, `receipt:${f.id}`, f.parent_email, body, f.language, JSON.stringify([f.name, money(total), f.inst]), subject]);
+  const html = await emailHtml(q, f.institute_id, subject, body, base);
+  const r = await q(`INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,subject,html)
+    VALUES ($1,$2,NULL,$3,'receipt','email',$4,$5,$6,$7,$8,$9) ON CONFLICT (institute_id,dedupe_key) DO NOTHING RETURNING id`,
+    [f.institute_id, f.student_id, `receipt:${f.id}`, f.parent_email, body, f.language, JSON.stringify([f.name, money(total), f.inst]), subject, html]);
   return r.length > 0;
 }

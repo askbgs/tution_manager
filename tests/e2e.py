@@ -415,6 +415,7 @@ with sync_playwright() as p:
     bp.goto(B + '/cash'); check('/billing' in bp.url, 'Teacher plan: no day-end cash close')
     feats = bp.locator('.plan', has_text='Centre').inner_text(); offs = bp.locator('.plan', has_text='Teacher').locator('li.off').all_inner_texts()
     check('Expenses, profit & loss' in feats and any('Expenses' in x for x in offs), 'plan cards show expenses & profit only on Centre')
+    bp.goto(B + '/email-design'); check('Institute and Centre plans' in bp.inner_text('main') and bp.locator('.dcard button', has_text='Use this').first.is_disabled(), 'Teacher plan: email designs are shown but cannot be used')
     shot(ad, 'admin-clients', False)
     ad.locator('.prow').first.click(); ad.wait_for_selector('.hero'); cl = ad.url
     ad.select_option('[name=plan]', 'institute'); ad.fill('[name=months]', '12'); ad.fill('[name=amount]', '45000'); ad.fill('[name=reference]', 'SLIP-1')
@@ -686,6 +687,29 @@ with sync_playwright() as p:
     mrow.locator('.popclose').click(); check(mrow.locator('.fmenu').get_attribute('open') is None, 'the × closes the fee menu')
     mrow.locator('.fmenu > summary').click(); a.keyboard.press('Escape'); check(mrow.locator('.fmenu').get_attribute('open') is None, 'Escape closes the fee menu')
     mrow.locator('.fmenu > summary').click(); a.locator('h1').first.click(); check(mrow.locator('.fmenu').get_attribute('open') is None, 'clicking outside closes the fee menu')
+    # ---- Email design: ready-made HTML designs or the institute's own template ----
+    a.goto(B + '/email-design'); check(a.locator('.dcard').count() == 5 and 'Clean' in a.locator('.dcard.on').inner_text(), 'five designs to choose from, Clean in use at first')
+    r = submit(a, a.locator('.dcard', has_text='Colour banner').get_by_role('button', name='Use this')); check('will use this design' in r and 'Colour banner' in a.locator('.dcard.on').inner_text(), 'owner picks a ready-made design')
+    check('test email will be sent' in submit(a, a.locator('.dcard.on').get_by_role('button', name='Send me a test')), 'owner sends themselves a test email')
+    a.goto(B + '/email-design/new?from=letter'); check('Georgia' in a.input_value('textarea[name=html]') and a.locator('.eframe iframe').count() == 1, 'copy of a design opens in the editor with a preview')
+    a.fill('[name=name]', 'My letter'); a.fill('textarea[name=html]', '<html><body><h1>{{nmae}}</h1>{{body}}</body></html>')
+    a.get_by_role('button', name='Save template').click(); a.wait_for_selector('.eerr')
+    check('{{nmae}} is not a known word' in a.inner_text('.eerr') and a.input_value('[name=name]') == 'My letter', 'unknown words are caught before saving, keeping the work')
+    a.fill('textarea[name=html]', '<html><body style="background:#fef3c7"><h1 class="hdr">{{institute}} news</h1>{{body}}<p>{{phone}}</p><script>alert(1)</script><a href="javascript:x()" onclick="y()">x</a></body></html>')
+    srcdoc = a.locator('.eframe iframe').get_attribute('srcdoc'); check('news</h1>' in srcdoc and 'Dear parent' in srcdoc and '<script' not in srcdoc, 'the preview follows the HTML as it is typed, without scripts')
+    check('Template created and in use' in submit(a, a.get_by_role('button', name='Save template')), 'owner saves their own template and uses it')
+    saved = a.input_value('textarea[name=html]'); check('<script' not in saved and 'onclick' not in saved and 'javascript:' not in saved, 'scripts and click handlers are removed when saving')
+    a.goto(B + '/email-design'); check('My letter' in a.locator('.dcard.on').inner_text(), 'the custom template is in use'); shot(a, 'email-design')
+    a.goto(B + '/email-design/new?from=banner'); a.wait_for_timeout(500); shot(a, 'email-editor', False)
+    a.goto(next_url); row = a.locator('.croster li', has_text='Zara New'); row.locator('summary', has_text='Record payment').click(); row.locator('[name=amount]').fill('100')
+    check('emailed' in submit(a, row.get_by_role('button', name='Save')), 'a payment queues the receipt email')
+    found = None
+    for _ in range(15):
+        st, body = api('pending'); msgs = body['messages'] if body else []
+        found = next((m for m in msgs if m['kind'] == 'receipt' and 'LKR 100.00' in m['body']), None) or found
+        test = next((m for m in msgs if m['kind'] == 'test'), None)
+        if found or not msgs: break
+    check(found is not None and found['html'] and 'news</h1>' in found['html'] and '{{institute}}' not in found['html'] and '/r/' in found['html'] and found['subject'].startswith('Payment receipt'), f'emails go out in the chosen HTML design with a subject: {(found or {}).get("subject")}')
     # ---- Edit or delete a fee before anything is paid ----
     a.goto(B + '/fees'); check(all(a.locator('.frow.good').nth(i).locator('.fmenu').count() == 0 for i in range(a.locator('.frow.good').count())), 'paid fees cannot be edited or deleted')
     row = a.locator('.frow', has=a.locator('.fmenu')).filter(has_not_text='Zara').first; who = row.locator('.who b').inner_text(); fid = row.locator('[name=invoice_id]').first.get_attribute('value')
