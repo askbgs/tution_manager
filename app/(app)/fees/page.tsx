@@ -4,6 +4,7 @@ import { can, requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { isDate, money, today } from '@/lib/util';
+import { PayAmount, PopClose } from '../../pay-bits';
 import { createInvoices, deleteInvoice, editInvoice, pay } from '../../actions';
 import { Icon } from '../../icons';
 import { Avatar } from '../../student-ui';
@@ -55,12 +56,13 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <span className="fdue"><small>{t('Due')}</small>{r.due_date}{late && <span className="badge bad">{t('Overdue')}</span>}</span>
         <span className="fbal"><b>{money(r.balance_cents)}</b><small>{t('of')} {money(r.amount_cents)}</small><span className="progress"><i style={{ width: `${Math.round((100 * r.paid_cents) / r.amount_cents)}%` }} /></span></span>
         <span className="fpay">{r.balance_cents > 0 && !can(u, 'fees.collect') ? <span className="badge warn">{money(r.balance_cents)} {t('due')}</span> : r.balance_cents > 0 ? <form key={`${r.id}-${r.balance_cents}`} action={pay} className="payform"><input type="hidden" name="invoice_id" value={r.id} /><input type="hidden" name="month" value={month} /><input type="hidden" name="status" value={status === 'all' ? '' : status} />
-            <span className="amt"><em>LKR</em><input name="amount" inputMode="decimal" aria-label={t('Amount')} defaultValue={r.balance_cents / 100} /></span>
+            <PayAmount balance={Number(r.balance_cents)} full={r.kind === 'full'} l={{ amount: t('Amount'), half: t('Pay half'), whole: t('Full'), fullOnly: t('Full payment plan: the whole course fee is paid at once') }} />
             <select name="method" aria-label={t('Method')}><option value="cash">{t('Cash')}</option><option value="bank">{t('Bank')}</option><option value="other">{t('Other')}</option></select><button>{t('Pay')}</button></form>
           : <span className="badge good big"><Icon name="check" />{t('Paid')}</span>}</span>
         <span className="frec">{r.receipts?.map((p: any) => <Link key={p.id} href={`/receipts/${p.id}`} className="rchip"><Icon name="receipt" />#{p.no}</Link>)}
           {can(u, 'fees.manage') && Number(r.paid_cents) === 0 && <details className="fmenu"><summary className="iconbtn" aria-label={t('Edit or delete this fee')} title={t('Edit or delete this fee')}><Icon name="more" /></summary>
             <div className="fmenu-pop">
+              <PopClose label={t('Close')} />
               <form action={editInvoice} className="stackform"><input type="hidden" name="invoice_id" value={r.id} /><input type="hidden" name="month" value={month} /><input type="hidden" name="status" value={status === 'all' ? '' : status} />
                 <b>{t('Edit fee')}</b>
                 <label className="field"><span>{t('Amount (LKR)')}</span><input name="fee" inputMode="decimal" required defaultValue={(r.amount_cents / 100).toFixed(2)} /></label>

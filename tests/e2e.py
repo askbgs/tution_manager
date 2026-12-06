@@ -652,9 +652,9 @@ with sync_playwright() as p:
     a.goto(next_url); row = a.locator('.croster li', has_text='Zara New'); row.locator('summary', has_text='Record payment').click(); row.locator('[name=amount]').fill('1000')
     r = submit(a, row.get_by_role('button', name='Save')); check('emailed to the parent' in r, f'paying sends the receipt to the parent email: {r}')
     a.goto(B + '/reminders'); bub = [x for x in a.locator('.bubble').all_inner_texts() if 'We received LKR 1,000.00 for Zara New' in x]
-    check(len(bub) == 1 and '/r/' in bub[0] and 'Still due' in bub[0], f'the receipt email lists the receipt, a link and what is still due: {bub[:1]}')
+    check(len(bub) == 1 and '/r/' in bub[0] and 'Balance LKR 1,500.00 · due by' in bub[0] and 'Total still to pay' in bub[0] and 'Next payment' in bub[0], f'the receipt email lists the receipt, its balance and due date, a link and what is still due: {bub[:1]}')
     link = _re2.search(r'(https?://\S+/r/\S+)', bub[0]).group(1) if bub else B + '/r/x'
-    pub = br.new_context().new_page(); pub.goto(link); check('Zara New' in pub.inner_text('body') and 'LKR 1,000.00' in pub.inner_text('.receipt'), 'the parent opens the receipt without signing in')
+    pub = br.new_context().new_page(); pub.goto(link); check('Zara New' in pub.inner_text('body') and 'LKR 1,000.00' in pub.inner_text('.receipt') and 'Due date' in pub.inner_text('.receipt') and 'due by' in pub.inner_text('.rleft'), 'the parent opens the receipt (with due date and balance) without signing in')
     r404 = pub.goto(link[:-3] + 'abc'); check(r404.status == 404, 'a changed receipt link does not open'); pub.context.close()
     a.goto(B + '/settings'); a.locator('[name=email_receipts]').uncheck(); submit(a, a.locator('.savebar button').first)
     a.goto(next_url); row = a.locator('.croster li', has_text='Zara New'); row.locator('summary', has_text='Record payment').click(); row.locator('[name=amount]').fill('500')
@@ -668,6 +668,18 @@ with sync_playwright() as p:
     a.goto(B + '/reminders'); check(f'({zid}): no class on Friday' in a.inner_text('main'), 'the message is filled in for the student')
     a.goto(B + '/reminders/send'); a.locator('[name=to][value=pick]').check(); a.fill('[name=text_en]', 'Hello all')
     check('Tick at least one student' in submit(a, a.get_by_role('button', name='Send message')), 'choosing students needs at least one ticked')
+    # ---- Full-payment course fees are paid in one go; other fees can be paid in part ----
+    a.goto(B + '/fees'); frow = a.locator('.frow', has_text='Full course fee').filter(has=a.locator('.payform')).first
+    check(frow.locator('.amt.locked').count() == 1 and frow.locator('[name=amount]').get_attribute('readonly') is not None, 'a full-payment course fee cannot be typed in part')
+    frow.locator('[name=amount]').evaluate("e => { e.removeAttribute('readonly'); e.value = '100' }")
+    check('chose full payment' in submit(a, frow.get_by_role('button', name='Pay')), 'paying part of a full-payment course fee is refused')
+    a.goto(B + '/fees'); prow = a.locator('.frow', has=a.locator('.halfbtn')).first; bal = float(prow.locator('[name=amount]').input_value())
+    prow.locator('.halfbtn').click(); check(abs(float(prow.locator('[name=amount]').input_value()) - round(bal / 2, 2)) < 0.011, 'the ½ button fills in half the balance')
+    prow.locator('.halfbtn').click(); check(abs(float(prow.locator('[name=amount]').input_value()) - bal) < 0.001, 'pressing it again goes back to the full balance')
+    mrow = a.locator('.frow', has=a.locator('.fmenu')).first; mrow.locator('.fmenu > summary').click(); check(mrow.locator('.fmenu').get_attribute('open') is not None, 'fee menu opens')
+    mrow.locator('.popclose').click(); check(mrow.locator('.fmenu').get_attribute('open') is None, 'the × closes the fee menu')
+    mrow.locator('.fmenu > summary').click(); a.keyboard.press('Escape'); check(mrow.locator('.fmenu').get_attribute('open') is None, 'Escape closes the fee menu')
+    mrow.locator('.fmenu > summary').click(); a.locator('h1').first.click(); check(mrow.locator('.fmenu').get_attribute('open') is None, 'clicking outside closes the fee menu')
     # ---- Edit or delete a fee before anything is paid ----
     a.goto(B + '/fees'); check(all(a.locator('.frow.good').nth(i).locator('.fmenu').count() == 0 for i in range(a.locator('.frow.good').count())), 'paid fees cannot be edited or deleted')
     row = a.locator('.frow', has=a.locator('.fmenu')).filter(has_not_text='Zara').first; who = row.locator('.who b').inner_text(); fid = row.locator('[name=invoice_id]').first.get_attribute('value')

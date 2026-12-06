@@ -152,7 +152,7 @@ export async function payCourse(f: FormData) {
     let left = cents(str(f, 'amount'));
     if (left <= 0) throw new UserError('Enter the amount');
     await q('SELECT 1 FROM invoice WHERE student_id=$1 AND class_id=$2 FOR UPDATE', [sid, bid]);
-    const open = await q(`SELECT id, balance_cents FROM invoice_balance WHERE student_id=$1 AND class_id=$2 AND kind<>'monthly' AND balance_cents>0
+    const open = await q(`SELECT id, balance_cents, kind FROM invoice_balance WHERE student_id=$1 AND class_id=$2 AND kind<>'monthly' AND balance_cents>0
       ORDER BY due_date, (kind='registration') DESC, seq`, [sid, bid]);
     const owed = open.reduce((a, r) => a + Number(r.balance_cents), 0);
     if (!owed) throw new UserError('Nothing is owed for this course');
@@ -161,6 +161,7 @@ export async function payCourse(f: FormData) {
     for (const r of open) {
       if (left <= 0) break;
       const amt = Math.min(left, Number(r.balance_cents));
+      if (r.kind === 'full' && amt < Number(r.balance_cents)) throw new UserError(`This student chose full payment. The course fee of LKR ${(Number(r.balance_cents) / 100).toLocaleString('en-LK', { minimumFractionDigits: 2 })} must be paid in one go${nums.length ? ' (together with the registration fee)' : ''}.`);
       const [{ receipt_seq }] = await q('UPDATE institute SET receipt_seq=receipt_seq+1 WHERE id=$1 RETURNING receipt_seq', [u.institute_id]);
       const [p] = await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on,recorded_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [u.institute_id, r.id, receipt_seq, amt, method, today(), u.id]);
       pids.push(p.id);

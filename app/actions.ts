@@ -345,9 +345,11 @@ export async function pay(f: FormData) {
     const id = Number(str(f, 'invoice_id')), amount = cents(str(f, 'amount'));
     // Row lock: two staff paying the same fee at once cannot overpay it.
     await q('SELECT 1 FROM invoice WHERE id=$1 FOR UPDATE', [id]);
-    const [b] = await q('SELECT balance_cents FROM invoice_balance WHERE id=$1', [id]);
+    const [b] = await q('SELECT balance_cents, kind FROM invoice_balance WHERE id=$1', [id]);
     if (!b) throw new UserError('Fee not found');
     if (amount <= 0 || amount > b.balance_cents) throw new UserError('Amount must be more than 0 and not more than the balance');
+    // A student who chose full payment for a course pays the whole course fee at once.
+    if (b.kind === 'full' && amount !== Number(b.balance_cents)) throw new UserError(`This student chose full payment for the course. Pay the full LKR ${(b.balance_cents / 100).toLocaleString('en-LK', { minimumFractionDigits: 2 })}.`);
     const [{ receipt_seq }] = await q('UPDATE institute SET receipt_seq=receipt_seq+1 WHERE id=$1 RETURNING receipt_seq', [u.institute_id]);
     const method = ['cash', 'bank', 'other'].includes(str(f, 'method')) ? str(f, 'method') : 'cash';
     const [p] = await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on,recorded_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [u.institute_id, id, receipt_seq, amount, method, today(), u.id]);

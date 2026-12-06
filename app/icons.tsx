@@ -1,4 +1,5 @@
 const P: Record<string, string[]> = {
+  lock: ['M6 11h12v10H6z', 'M8 11V7a4 4 0 0 1 8 0v4'],
   more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
   grad: ['M22 10 12 5 2 10l10 5 10-5z', 'M6 12v5c3 2 9 2 12 0v-5', 'M22 10v6'],
   tick: ['M20 6 9 17l-5-5'],

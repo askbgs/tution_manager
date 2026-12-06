@@ -302,3 +302,9 @@ Optional on the student form (and as CSV import columns `dob`, `student_email`, 
 ## Editing or deleting a fee
 
 On the Fees page, a fee nothing has been paid towards has a ⋯ button (for staff with "Create monthly fees and change fees"): change its amount or due date, or delete it (for example a fee billed by mistake). Waiting reminders for it are cancelled and made again with the new details. A fee with any payment cannot be changed — void the payment first; a fee with a voided payment can be edited but not deleted, so the record stays.
+
+## Paying in part
+
+- Monthly class fees, course month fees and registration fees can be paid in part. On the Fees page the **½** button fills in half the balance (press again for the full balance).
+- A student who chose **Full upfront** for a course pays the full course fee in one go: the amount is locked on the Fees page, and a smaller amount is refused (also for "Record payment" on the course pages).
+- Receipts (page, print and email) show the fee's due date and the balance left on it. The receipt email also gives the total still to pay and the next payment with its due date.

@@ -841,3 +841,8 @@ button .spin{margin-right:8px;vertical-align:-3px}
 .fdel{border-top:1px solid var(--line);padding-top:10px}.fdel>summary{list-style:none;cursor:pointer;font-size:13.5px}.fdel>summary::-webkit-details-marker{display:none}.fdel form{margin-top:8px;display:flex;flex-direction:column;gap:8px}
 @media (max-width:1250px){.fmenu-pop{right:0}}
 .frow:has(.fmenu[open]){position:relative;z-index:20}
+.popclose{position:absolute;top:8px;right:8px;width:30px;height:30px;min-height:0;padding:0;display:grid;place-items:center;border-radius:8px;background:transparent;border:0;color:var(--muted);box-shadow:none;cursor:pointer}
+.popclose:hover{background:var(--line);color:var(--ink)}.popclose svg{width:16px;height:16px}
+.amt .halfbtn{flex:none;margin:0 4px 0 0;padding:3px 8px;min-height:0;font-size:12px;font-weight:700;border-radius:7px;background:var(--brand-soft);color:var(--brand);border:0;box-shadow:none;cursor:pointer;width:auto}
+.amt .halfbtn:hover{filter:brightness(.95)}
+.amt.locked{background:color-mix(in srgb,var(--line) 45%,transparent)}.amt.locked input{color:var(--muted);cursor:not-allowed}.amt.locked svg{width:15px;height:15px;color:var(--muted);margin-right:9px;flex:none}
