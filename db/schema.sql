@@ -344,3 +344,17 @@ ALTER TABLE message ALTER COLUMN student_id DROP NOT NULL;
 ALTER TABLE institute ADD COLUMN IF NOT EXISTS receipt_channels text[] NOT NULL DEFAULT '{email,whatsapp}';
 UPDATE institute SET receipt_channels=array_remove(receipt_channels,'email') WHERE NOT email_receipts AND 'email' = ANY(receipt_channels);
 GRANT UPDATE (receipt_channels) ON institute TO tcm_app;
+
+-- ---------- Invoice (payment receipt) designs: the PDF sent to parents ----------
+CREATE TABLE IF NOT EXISTS invoice_template (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE,
+  name text NOT NULL, html text NOT NULL, created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now());
+ALTER TABLE invoice_template ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS tenant ON invoice_template;
+CREATE POLICY tenant ON invoice_template TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int);
+GRANT SELECT, INSERT, UPDATE, DELETE ON invoice_template TO tcm_app;
+GRANT USAGE, SELECT ON SEQUENCE invoice_template_id_seq TO tcm_app;
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS invoice_design text NOT NULL DEFAULT 'sample:classic', ADD COLUMN IF NOT EXISTS invoice_attach boolean NOT NULL DEFAULT true;
+GRANT UPDATE (invoice_design, invoice_attach) ON institute TO tcm_app;
+-- A file sent with an email (the PDF invoice): n8n downloads it from this signed link.
+ALTER TABLE message ADD COLUMN IF NOT EXISTS attachment_url text, ADD COLUMN IF NOT EXISTS attachment_name text;

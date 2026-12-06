@@ -322,3 +322,11 @@ Reminders → **Email design**. Available on the Institute and Centre plans and 
 
 - Settings → "After each payment, send the receipt to the parent by": **Email** (default), **WhatsApp** (default), **SMS**. Email goes to the parent email; WhatsApp and SMS only to parents who chose that way and agreed to messages (WhatsApp uses the WhatsApp number if set). SMS counts against the plan allowance.
 - Reminders → Message wording → **Payment receipt**: write your own email, WhatsApp and SMS text, in English and Tamil. Empty boxes use the built-in wording shown in them. Words: `{student}`, `{student_id}`, `{parent}`, `{amount}`, `{date}`, `{receipt_no}`, `{class}`, `{for}`, `{balance}`, `{due_date}`, `{balance_line}`, `{total_due}`, `{next_amount}`, `{next_due}`, `{summary}`, `{receipts}`, `{link}`, `{institute}`.
+
+## Invoice design (PDF receipt)
+
+Fees → **Invoice design** (all plans). The PDF invoice parents receive with the receipt email after each payment shows the PAID / PART PAID seal, what was paid, the balance and its due date.
+- **Ready-made designs**: Classic (default), Modern, Minimal, Bold banner — preview, **Sample PDF**, **Use this**, or **Copy and edit**.
+- **Your designs** (separate editor, up to 20): HTML for an A4 page with a live preview (part paid / paid in full). Words: `{{logo}}`, `{{institute}}`, `{{tagline}}`, `{{address}}`, `{{phone}}`, `{{receipt_no}}`, `{{date}}`, `{{student}}`, `{{student_id}}`, `{{parent}}`, `{{class}}`, `{{for}}`, `{{fee}}`, `{{paid}}` (required), `{{paid_before}}`, `{{total_paid}}`, `{{balance}}`, `{{due_date}}`, `{{method}}`, `{{status}}`, `{{balance_note}}`, `{{seal}}`, `{{year}}`.
+- "Attach the PDF invoice to receipt emails" (on by default). n8n downloads the PDF from a signed link (`/p/<ids>.<signature>`) and attaches it. Staff can also download it from any receipt ("Download PDF invoice").
+- PDFs are made with headless Chromium (`puppeteer-core` + `@sparticuz/chromium`, Linux x64). On other systems set `CHROME_PATH` to a Chrome/Chromium binary. Noto Sans and Noto Sans Tamil fonts are built in, so Tamil names print correctly.

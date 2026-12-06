@@ -1,1 +1,1 @@
-export default { turbopack: { root: import.meta.dirname }, poweredByHeader: false, experimental: { serverActions: { bodySizeLimit: '3mb' } } };
+export default { turbopack: { root: import.meta.dirname }, poweredByHeader: false, serverExternalPackages: ['puppeteer-core', '@sparticuz/chromium'], outputFileTracingIncludes: { '/**': ['./node_modules/@sparticuz/chromium/bin/**', './node_modules/@fontsource/noto-sans/files/*latin-*-normal.woff2', './node_modules/@fontsource/noto-sans-tamil/files/*tamil-*-normal.woff2'] }, experimental: { serverActions: { bodySizeLimit: '3mb' } } };

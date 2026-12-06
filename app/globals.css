@@ -873,3 +873,8 @@ textarea.code{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;min-he
 .bubble{white-space:pre-wrap;overflow-wrap:anywhere}
 .rchan{border-top:1px solid var(--line);padding-top:12px;margin-top:12px}.rchan-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}.rchan-h svg{width:17px;height:17px;color:var(--brand)}
 .chpick{position:relative}.chpick input[type=checkbox]{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none;appearance:none;-webkit-appearance:none}.chpick input[type=checkbox]::before,.chpick input[type=checkbox]::after{display:none}.chpick:has(input:focus-visible){outline:2px solid var(--brand);outline-offset:2px}.chpick:has(input:checked)::after{content:"✓";font-weight:800;margin-left:2px}
+/* invoice design */
+.dprev.a4p{height:300px;background:#e5e7eb}.dprev.a4p iframe{width:794px;height:1123px;transform:scale(.26);margin-left:-103px}
+.eframe.a4{display:block;min-height:0}.a4box{width:100%;aspect-ratio:210/297;position:relative;overflow:hidden;background:#fff;border-radius:6px}
+.a4box iframe{position:absolute;top:0;left:0;width:794px;height:1123px;border:0;transform-origin:0 0}
+.attachrow{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:6px}.attachrow .toggle-row{flex:1;min-width:0}

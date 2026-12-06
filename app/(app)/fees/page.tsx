@@ -33,6 +33,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <form><input type="month" name="month" key={month} defaultValue={month} aria-label={t('Month')} /><button className="secondary sm">{t('Show')}</button></form>
         <Link href={href(shift(1))} className="iconbtn" aria-label={t('Next month')}><Icon name="chevron" /></Link></div>
       {u.finance && can(u, 'fees.collect') && <Link href="/cash" className="btn secondary"><Icon name="wallet" />{t('Close the day')}</Link>}
+      <Link href="/invoice-design" className="btn secondary"><Icon name="receipt" />{t('Invoice design')}</Link>
       {can(u, 'fees.manage') && <form action={createInvoices}><input type="hidden" name="month" value={month} /><button><Icon name="plus" />{t('Create monthly fees')}</button></form>}
     </PageHead>
     <Notice sp={sp} />

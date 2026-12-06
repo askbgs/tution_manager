@@ -719,8 +719,26 @@ with sync_playwright() as p:
         test = next((m for m in msgs if m['kind'] == 'test'), None)
         if found or not msgs: break
     check(found is not None and found['html'] and 'news</h1>' in found['html'] and '{{institute}}' not in found['html'] and '/r/' in found['html'] and found['subject'].startswith('Payment receipt'), f'emails go out in the chosen HTML design with a subject: {(found or {}).get("subject")}')
+    check(found['attachment_url'] and '/p/' in found['attachment_url'] and found['attachment_name'].startswith('Receipt-') and found['attachment_name'].endswith('.pdf'), 'the receipt email carries the PDF invoice link for n8n')
+    pdf = urllib.request.urlopen(found['attachment_url']).read(); check(pdf[:5] == b'%PDF-' and len(pdf) > 10000, f'the PDF invoice downloads without signing in ({len(pdf)} bytes)')
+    try: urllib.request.urlopen(found['attachment_url'][:-3] + 'abc'); bad = 200
+    except urllib.error.HTTPError as e: bad = e.code
+    check(bad == 404, 'a changed PDF link does not open')
     a.goto(B + '/reminders?status=queued'); waiting = int(a.locator('.kpi', has_text='Waiting').locator('b').first.inner_text())
     check(waiting > 0 and a.locator('.mrow').count() == min(waiting, 200) and 'Test email to you' in a.inner_text('.mlist'), f'every waiting message is listed, test emails too ({waiting})')
+    # ---- Invoice design: the PDF receipt ----
+    a.goto(B + '/invoice-design'); check(a.locator('.dcard').count() == 4 and 'Classic' in a.locator('.dcard.on').inner_text(), 'four invoice designs, Classic in use at first')
+    r = submit(a, a.locator('.dcard', has_text='Modern').get_by_role('button', name='Use this')); check('Invoices will use this design' in r and 'Modern' in a.locator('.dcard.on').inner_text(), 'owner picks an invoice design')
+    rs = a.request.get(B + '/invoice-design/sample?design=sample:bold'); check(rs.status == 200 and rs.headers['content-type'] == 'application/pdf' and rs.body()[:5] == b'%PDF-', 'a sample PDF can be opened for each design')
+    a.goto(B + '/invoice-design/new?from=minimal'); a.fill('[name=name]', 'School receipt'); a.fill('textarea[name=html]', '<html><body><h1>{{institute}}</h1>{{seal}}</body></html>')
+    a.get_by_role('button', name='Save design').click(); a.wait_for_selector('.eerr'); check('{{paid}}' in a.inner_text('.eerr'), 'a design needs the amount paid')
+    a.fill('textarea[name=html]', '<html><body style="font-family:sans-serif"><h1 class="mine">{{institute}} receipt {{receipt_no}}</h1><p>{{student}} paid {{paid}}. {{balance_note}}</p>{{seal}}<script>x()</script></body></html>')
+    check('Receipt' in a.locator('.a4box iframe').get_attribute('srcdoc') or 'receipt #00012' in a.locator('.a4box iframe').get_attribute('srcdoc'), 'the invoice preview follows the HTML')
+    check('Design created and in use' in submit(a, a.get_by_role('button', name='Save design')), 'owner saves their own invoice design')
+    check('<script' not in a.input_value('textarea[name=html]'), 'scripts are removed from invoice designs')
+    a.goto(B + '/fees?status=paid'); rid = a.locator('.rchip').first.get_attribute('href')
+    rp = a.request.get(B + rid + '/pdf'); check(rp.status == 200 and rp.body()[:5] == b'%PDF-', 'staff can download the PDF invoice of a receipt')
+    a.goto(B + rid); check(a.locator('a', has_text='Download PDF invoice').count() == 1, 'the receipt page links to the PDF invoice')
     # ---- Edit or delete a fee before anything is paid ----
     a.goto(B + '/fees'); check(all(a.locator('.frow.good').nth(i).locator('.fmenu').count() == 0 for i in range(a.locator('.frow.good').count())), 'paid fees cannot be edited or deleted')
     row = a.locator('.frow', has=a.locator('.fmenu')).filter(has_not_text='Zara').first; who = row.locator('.who b').inner_text(); fid = row.locator('[name=invoice_id]').first.get_attribute('value')
@@ -731,7 +749,7 @@ with sync_playwright() as p:
     n0 = a.locator('.frow').count(); row.locator('.fmenu > summary').click(); row.locator('.fdel > summary').click()
     check(submit(a, row.get_by_role('button', name='Yes, delete')) == 'Fee deleted' and a.locator('.frow').count() == n0 - 1 and a.locator(f'[name=invoice_id][value="{fid}"]').count() == 0, f'an unpaid fee can be deleted ({who})')
     a.set_viewport_size({'width': 390, 'height': 820})
-    for path in ['/courses', course_url.replace(B, ''), next_url.replace(B, ''), '/fees?q=diploma', '/reminders/send', '/reminders/wording', '/reminders']:
+    for path in ['/courses', course_url.replace(B, ''), next_url.replace(B, ''), '/fees?q=diploma', '/reminders/send', '/reminders/wording', '/reminders', '/invoice-design', '/invoice-design/new']:
         a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'no sideways overflow on phone: {path} {wide}')
     shot(a, 'm-batch')
     for pg in (tch, mg): pg.context.close()

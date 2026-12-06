@@ -1,6 +1,6 @@
 import type { Q } from './db';
 import { billLabel, billPart } from './courses';
-import { receiptToken } from './receipt-link';
+import { invoiceToken, receiptToken } from './receipt-link';
 import { emailHtml } from './email-design';
 import { PLANS, smsUnits, smsUsed, SMS_OVER, type PlanKey } from './plans';
 import { money } from './util';
@@ -40,7 +40,7 @@ export async function queueReceipt(q: Q, paymentIds: number[], base: string): Pr
   const rows = await q(`SELECT p.id, p.receipt_no, p.amount_cents, p.method, p.paid_on, i.kind, i.seq, i.of_months, i.period, i.due_date, c.name AS cls,
       (i.amount_cents - (SELECT COALESCE(sum(x.amount_cents),0) FROM payment x WHERE x.invoice_id=p.invoice_id AND NOT x.voided AND x.id <= p.id))::bigint AS left_cents,
       s.id AS student_id, s.name, s.code, s.parent_name, s.parent_email, s.parent_phone, s.whatsapp, s.channels, s.consent, s.language, s.active,
-      n.name AS inst, n.plan, n.receipt_channels, n.msg_templates AS tpl, p.institute_id
+      n.name AS inst, n.plan, n.receipt_channels, n.invoice_attach, n.msg_templates AS tpl, p.institute_id
     FROM payment p JOIN invoice i ON i.id=p.invoice_id JOIN class c ON c.id=i.class_id JOIN student s ON s.id=i.student_id JOIN institute n ON n.id=p.institute_id
     WHERE p.id = ANY($1::int[]) ORDER BY p.id`, [paymentIds]);
   const f = rows[0];
@@ -83,10 +83,13 @@ export async function queueReceipt(q: Q, paymentIds: number[], base: string): Pr
       if ((await smsUsed(q, f.institute_id)) + units > PLANS[f.plan as PlanKey].sms) { state = 'failed'; why = SMS_OVER; }
     }
     const html = ch === 'email' ? await emailHtml(q, f.institute_id, subject, body, base) : null;
-    const r = await q(`INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,subject,html,sms_units,status,error)
-      VALUES ($1,$2,NULL,$3,'receipt',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) ON CONFLICT (institute_id,dedupe_key) DO NOTHING RETURNING id`,
+    // The PDF invoice goes with the email; n8n fetches it from this signed link.
+    const pdf = ch === 'email' && f.invoice_attach && base ? `${base}/p/${invoiceToken(rows.map((r) => r.id))}` : null;
+    const pdfName = pdf ? `Receipt-${String(f.receipt_no).padStart(5, '0')}${rows.length > 1 ? `-${String(last.receipt_no).padStart(5, '0')}` : ''}.pdf` : null;
+    const r = await q(`INSERT INTO message (institute_id,student_id,invoice_id,dedupe_key,kind,channel,recipient,body,language,params,subject,html,sms_units,status,error,attachment_url,attachment_name)
+      VALUES ($1,$2,NULL,$3,'receipt',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT (institute_id,dedupe_key) DO NOTHING RETURNING id`,
       [f.institute_id, f.student_id, `receipt:${f.id}${ch === 'email' ? '' : `@${ch}`}`, ch, to, body, f.language, JSON.stringify([f.name, v.amount, v.receipt_no, v.balance_line, f.inst]),
-        ch === 'email' ? subject : null, html, units, state, why]);
+        ch === 'email' ? subject : null, html, units, state, why, pdf, pdfName]);
     if (r.length && state === 'queued') sent.push(ch);
   }
   return sent;

@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { system } from '@/lib/db';
 import { getT } from '@/lib/i18n';
-import { readReceiptToken } from '@/lib/receipt-link';
+import { invoiceToken, readReceiptToken } from '@/lib/receipt-link';
 import { Print } from '../../print';
 import { ReceiptCard, RECEIPT_SQL } from '../../receipt-view';
 
@@ -14,5 +14,5 @@ export default async function Page({ params }: { params: Promise<{ token: string
   const [r] = await system((q) => q(RECEIPT_SQL, [id]));
   if (!r) notFound();
   const { t } = await getT();
-  return <main className="publicreceipt"><ReceiptCard r={r} t={t} /><div className="row noprint receipt-actions"><Print label={t('Print')} /></div></main>;
+  return <main className="publicreceipt"><ReceiptCard r={r} t={t} /><div className="row noprint receipt-actions"><Print label={t('Print')} /><a href={`/p/${invoiceToken([id])}`} className="btn secondary">{t('Download PDF invoice')}</a></div></main>;
 }
