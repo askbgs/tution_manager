@@ -1,4 +1,6 @@
 'use server';
+import { queueDayClose } from '@/lib/day-close';
+import { baseUrl } from '@/lib/receipt-link';
 import { can, requireUser } from '@/lib/auth';
 import { tenant } from '@/lib/db';
 import { done, str } from '@/lib/action';
@@ -105,11 +107,14 @@ export async function closeDay(f: FormData) {
       const [x] = await q(`SELECT
         (SELECT COALESCE(sum(amount_cents),0) FROM payment WHERE recorded_by=$1 AND paid_on=$2 AND method='cash' AND NOT voided)::bigint AS received,
         (SELECT COALESCE(sum(amount_cents),0) FROM expense WHERE recorded_by=$1 AND spent_on=$2 AND method='cash' AND NOT voided)::bigint AS spent`, [u.id, d]);
-      await q(`INSERT INTO cash_close (institute_id, day, user_id, received_cents, spent_cents, counted_cents, note) VALUES ($1,$2,$3,$4,$5,$6,$7)
-        ON CONFLICT (institute_id, day, user_id) DO UPDATE SET received_cents=EXCLUDED.received_cents, spent_cents=EXCLUDED.spent_cents, counted_cents=EXCLUDED.counted_cents, note=EXCLUDED.note, closed_at=now()`,
+      const [cc] = await q(`INSERT INTO cash_close (institute_id, day, user_id, received_cents, spent_cents, counted_cents, note) VALUES ($1,$2,$3,$4,$5,$6,$7)
+        ON CONFLICT (institute_id, day, user_id) DO UPDATE SET received_cents=EXCLUDED.received_cents, spent_cents=EXCLUDED.spent_cents, counted_cents=EXCLUDED.counted_cents, note=EXCLUDED.note, closed_at=now() RETURNING id`,
         [u.institute_id, d, u.id, x.received, x.spent, counted, str(f, 'note').slice(0, 300) || null]);
       const diff = counted - (Number(x.received) - Number(x.spent));
-      return diff === 0 ? 'Day closed. The cash matches.' : { warn: `Day closed. Cash is ${diff > 0 ? 'over' : 'short'} by LKR ${(Math.abs(diff) / 100).toLocaleString('en-LK', { minimumFractionDigits: 2 })}.` };
+      // The owner gets the day-end summary: email with the PDF, and WhatsApp (sent through n8n).
+      const to = await queueDayClose(q, cc.id, await baseUrl());
+      const sent = to.length ? ` Summary sent to the owner by ${to.map((c) => (c === 'email' ? 'email' : 'WhatsApp')).join(' and ')}.` : '';
+      return diff === 0 ? `Day closed. The cash matches.${sent}` : { warn: `Day closed.${sent} Cash is ${diff > 0 ? 'over' : 'short'} by LKR ${(Math.abs(diff) / 100).toLocaleString('en-LK', { minimumFractionDigits: 2 })}.` };
     });
   });
 }

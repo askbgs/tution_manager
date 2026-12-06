@@ -539,6 +539,16 @@ with sync_playwright() as p:
     counted = exp_cash - 100 if exp_cash >= 100 else exp_cash + 100
     a.fill('[name=counted]', f'{counted:.2f}'); r = submit(a, a.get_by_role('button', name='Close the day'))
     check(('short by LKR 100.00' if exp_cash >= 100 else 'over by LKR 100.00') in r, f'day-end shows the cash short or over: {r}')
+    check('Summary sent to the owner by email and WhatsApp' in r, f'the owner gets the day-end summary by email and WhatsApp: {r}')
+    dc = []
+    for _ in range(15):
+        st, body = api('pending'); msgs = body['messages'] if body else []
+        dc += [m for m in msgs if m['kind'] == 'day_close']
+        if len(dc) >= 2 or not msgs: break
+    em = next((m for m in dc if m['channel'] == 'email'), None); wa = next((m for m in dc if m['channel'] == 'whatsapp'), None)
+    check(em and em['attachment_url'] and '/d/' in em['attachment_url'] and em['attachment_name'].endswith('.pdf') and 'Cash counted' in em['body'] and em['subject'].startswith('Day-end summary'), 'day-end email to the owner with the PDF summary')
+    check(wa and wa['recipient'].startswith('+94') and '/d/' in wa['body'] and ('SHORT' in wa['body'] or 'OVER' in wa['body']), 'day-end WhatsApp to the owner with the figures and the PDF link')
+    pdf = urllib.request.urlopen(em['attachment_url']).read(); check(pdf[:5] == b'%PDF-' and len(pdf) > 8000, f'the day-end PDF opens ({len(pdf)} bytes)')
     check(a.locator('.toast.warn').count() == 1, 'cash short or over shows as a warning')
     check(a.locator('.cashlist li').count() == 1 and '100.00' in a.inner_text('.cashlist'), 'day-end history'); shot(a, 'cash')
     # Staff with "record expenses" only: no categories, monthly expenses, voiding or profit

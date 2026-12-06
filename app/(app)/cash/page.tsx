@@ -30,7 +30,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       <span className="op">=</span>
       <div><small>{t('Cash I should have')}</small><b>{money(expected)}</b></div>
     </section>
-    <form action={closeDay} className="sform"><fieldset className="card"><legend><span className="lico"><Icon name="wallet" /></span><span><b>{d.mine ? t('Day already closed. Close again to update.') : t('Count the cash in hand')}</b><small>{t('Only cash you recorded yourself today. Bank and online payments are not counted.')}</small></span></legend>
+    <form action={closeDay} className="sform"><fieldset className="card"><legend><span className="lico"><Icon name="wallet" /></span><span><b>{d.mine ? t('Day already closed. Close again to update.') : t('Count the cash in hand')}</b><small>{t('Only cash you recorded yourself today. Bank and online payments are not counted.')} {t('The owner gets a summary by email (PDF) and WhatsApp.')}</small></span></legend>
       <div className="fgrid"><Field label={t('Cash counted (LKR)')}><input name="counted" required inputMode="decimal" defaultValue={d.mine ? (Number(d.mine.counted_cents) / 100).toFixed(2) : ''} placeholder="0.00" /></Field>
         <Field label={t('Note')}><input name="note" maxLength={300} defaultValue={d.mine?.note ?? ''} placeholder={t('e.g. handed to the owner')} /></Field></div>
       <div className="savebar inline"><button><Icon name="check" />{t('Close the day')}</button></div></fieldset></form>

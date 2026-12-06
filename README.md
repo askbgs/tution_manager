@@ -330,3 +330,10 @@ Fees → **Invoice design** (Institute and Centre plans, and the 14-day free tri
 - **Your designs** (separate editor, up to 20): HTML for an A4 page with a live preview (part paid / paid in full). Words: `{{logo}}`, `{{institute}}`, `{{tagline}}`, `{{address}}`, `{{phone}}`, `{{receipt_no}}`, `{{date}}`, `{{student}}`, `{{student_id}}`, `{{parent}}`, `{{class}}`, `{{for}}`, `{{fee}}`, `{{paid}}` (required), `{{paid_before}}`, `{{total_paid}}`, `{{balance}}`, `{{due_date}}`, `{{method}}`, `{{status}}`, `{{balance_note}}`, `{{seal}}`, `{{year}}`. Parts shown only sometimes: `{{#if_balance}}…{{/if_balance}}` (only when something is still owed — the sample designs show the next due date this way) and `{{#if_paid}}…{{/if_paid}}` (only when paid in full). `{{due_date}}` is empty when nothing is owed.
 - "Attach the PDF invoice to receipt emails" (on by default). n8n downloads the PDF from a signed link (`/p/<ids>.<signature>`) and attaches it. Staff can also download it from any receipt ("Download PDF invoice").
 - PDFs are made with headless Chromium (`puppeteer-core` + `@sparticuz/chromium`, Linux x64). On other systems set `CHROME_PATH` to a Chrome/Chromium binary. Noto Sans and Noto Sans Tamil fonts are built in, so Tamil names print correctly.
+
+## Day-end summary to the owner
+
+When a staff member closes the day (Close the day), the owner gets a summary through n8n:
+- **Email** to the owner's login email with a **PDF** attached: cash received, paid out, expected and counted, over/short, the note, every payment the staff member recorded that day (receipt, student, what for, method, amount, totals by method) and every expense.
+- **WhatsApp** to the institute mobile (from sign-up) with the same figures and a link to the PDF.
+Closing the same day again sends an updated summary. The PDF link is signed (`/d/<id>.<signature>`). Listed under Reminders as "Day-end summary".
