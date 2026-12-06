@@ -905,3 +905,5 @@ textarea.code{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;min-he
 .heldbar.cancelled{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 6%,var(--card))}
 .todaylist{list-style:none;margin:0;padding:0}.todaylist li{display:flex;align-items:center;justify-content:space-between;gap:10px 14px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--line)}.todaylist li:first-child{border-top:0}
 .todaylist .who{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 200px}.todaylist .who>span{display:flex;flex-direction:column;min-width:0}.todaylist .who small{color:var(--muted);font-size:12.5px}
+.note.warn{background:#fffbeb;color:#92400e;border-color:#fde68a}@media (prefers-color-scheme:dark){.note.warn{background:#3a2a05;color:#fcd34d;border-color:#78350f}}
+.planlimit{display:flex;gap:10px;align-items:flex-start}.planlimit svg{width:18px;height:18px;flex:none;margin-top:1px}.planlimit a{color:inherit;font-weight:700}

@@ -387,3 +387,8 @@ DO $$ DECLARE t text; BEGIN
   END LOOP;
 END $$;
 GRANT USAGE, SELECT ON SEQUENCE teacher_id_seq, class_held_id_seq TO tcm_app;
+
+-- Billing period of the current plan (12+ = yearly), for the teacher limit on Centre.
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS plan_months int;
+UPDATE institute i SET plan_months = b.months FROM (SELECT DISTINCT ON (institute_id) institute_id, plan, months FROM billing_record ORDER BY institute_id, created_at DESC) b
+  WHERE b.institute_id=i.id AND b.plan=i.plan AND i.plan_months IS NULL;

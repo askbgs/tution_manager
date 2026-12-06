@@ -2,7 +2,7 @@
 import { hashPassword, mayClass, requireUser } from '@/lib/auth';
 import { tenant, type Q } from '@/lib/db';
 import { done, need, str } from '@/lib/action';
-import { assertStaffRoom } from '@/lib/plans';
+import { assertStaffRoom, assertTeacherRoom } from '@/lib/plans';
 import { TEMPLATES } from '@/lib/permissions';
 import { queue } from '@/lib/reminders';
 import { DAYS, span } from '@/lib/schedule';
@@ -24,12 +24,16 @@ export async function saveTeacher(f: FormData) {
       emailOrNull(str(f, 'email')), str(f, 'subjects').slice(0, 200) || null, str(f, 'qualifications').slice(0, 300) || null, str(f, 'nic').slice(0, 20) || null,
       str(f, 'bank').slice(0, 300) || null, str(f, 'notes').slice(0, 500) || null];
     return tenant(u.institute_id, async (q) => {
+      const active = f.get('active') !== null || !f.has('active_shown');
       if (id) {
+        const [was] = await q('SELECT active FROM teacher WHERE id=$1', [id]);
+        if (was && !was.active && active) await assertTeacherRoom(q, u.institute_id);
         if (!(await q('UPDATE teacher SET name=$2,phone=$3,whatsapp=$4,email=$5,subjects=$6,qualifications=$7,nic=$8,bank=$9,notes=$10,active=$11 WHERE id=$1 RETURNING id',
-          [id, ...v, f.get('active') !== null || !f.has('active_shown')])).length) throw new UserError('Teacher not found');
+          [id, ...v, active])).length) throw new UserError('Teacher not found');
         return { to: `/teachers/${id}`, msg: 'Teacher saved' };
       }
-      if ((await q('SELECT count(*)::int AS n FROM teacher'))[0].n >= 300) throw new UserError('Up to 300 teachers');
+      await assertTeacherRoom(q, u.institute_id);
+      if ((await q('SELECT count(*)::int AS n FROM teacher'))[0].n >= 1000) throw new UserError('Up to 1000 teachers');
       const [t] = await q('INSERT INTO teacher (institute_id,name,phone,whatsapp,email,subjects,qualifications,nic,bank,notes) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id', [u.institute_id, ...v]);
       return { to: `/teachers/${t.id}`, msg: 'Teacher added. Now give them their classes.' };
     });

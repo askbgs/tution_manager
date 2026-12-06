@@ -36,6 +36,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <div className="kpis">
       <Kpi icon="users" label="Active students" value={`${use.students} / ${s.plan.students}`} />
       <Kpi icon="user" label="Logins" value={`${use.staff} / ${s.plan.staff ?? '∞'}`} />
+      <Kpi icon="user" label={`Teachers${s.yearly ? ' (yearly)' : ''}`} value={`${use.teachers} / ${s.teachers ?? '∞'}`} />
       <Kpi icon="send" label="SMS units this month" value={`${use.sms} / ${s.plan.sms}`} />
       <Kpi icon="bell" label="Messages, 30 days" value={`${d.stats.sent30} sent`} tone={d.stats.failed30 ? 'bad' : ''} foot={<small>{d.stats.failed30} failed · {d.stats.classes} classes · {money(d.stats.collected)} fees this month</small>} />
     </div>

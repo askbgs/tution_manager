@@ -27,7 +27,7 @@ try {
     const n = (await c.query('SELECT count(*)::int AS n FROM student WHERE institute_id=$1 AND active', [i.id])).rows[0].n;
     if (n > plan.students) console.warn(`Warning: ${n} active students, the ${plan.name} plan allows ${plan.students}. They cannot add more until some are made inactive.`);
     const r = await c.query(`UPDATE institute SET plan=$2, paid_until=(CASE WHEN plan=$2 THEN GREATEST(COALESCE(paid_until, $3::date), $3::date) ELSE $3::date END + make_interval(months => $4))::date,
-      requested_plan=NULL, requested_at=NULL WHERE id=$1 RETURNING name, plan, paid_until`, [i.id, a, today, months]);
+      requested_plan=NULL, requested_at=NULL, plan_months=$4 WHERE id=$1 RETURNING name, plan, paid_until`, [i.id, a, today, months]);
     await c.query("INSERT INTO admin_log (institute_id, action, detail) VALUES ($1, 'Plan activated', $2)", [i.id, `${plan.name}, ${months} month(s), until ${r.rows[0].paid_until} (command line)`]);
     console.log(`${r.rows[0].name}: ${plan.name} plan active until ${r.rows[0].paid_until}`);
   } else if (cmd === 'trial') {

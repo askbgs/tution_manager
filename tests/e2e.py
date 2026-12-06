@@ -418,6 +418,11 @@ with sync_playwright() as p:
     check('Expenses, profit & loss' in feats and any('Expenses' in x for x in offs), 'plan cards show expenses & profit only on Centre')
     bp.goto(B + '/email-design'); check('Institute and Centre plans' in bp.inner_text('main') and bp.locator('.dcard button', has_text='Use this').first.is_disabled(), 'Teacher plan: email designs are shown but cannot be used')
     bp.goto(B + '/invoice-design'); check('Institute and Centre plans' in bp.inner_text('main') and bp.locator('.dcard button', has_text='Use this').first.is_disabled() and bp.locator('a', has_text='Sample PDF').count() == 0, 'Teacher plan: PDF invoices are shown but cannot be used')
+    # Teachers: 1 on the Teacher plan
+    bp.goto(B + '/teachers/new'); bp.fill('[name=name]', 'Solo Teacher'); check('Teacher added' in submit(bp, bp.get_by_role('button', name='Add teacher')), 'Teacher plan: one teacher can be added')
+    bp.goto(B + '/teachers'); check('1 / 1' in bp.inner_text('.phead, main') and 'Your plan allows 1 teacher' in bp.inner_text('.planlimit') and bp.locator('a.btn', has_text='Add teacher').count() == 0, 'Teacher plan: the limit of 1 teacher is shown')
+    bp.goto(B + '/teachers/new'); bp.fill('[name=name]', 'Second Teacher'); check('allows 1 teacher' in submit(bp, bp.get_by_role('button', name='Add teacher')), 'Teacher plan: a second teacher is refused')
+    bp.goto(B + '/billing'); check('1 teacher' in bp.locator('.plan').nth(0).inner_text() and '10 teachers' in bp.locator('.plan').nth(1).inner_text() and 'unlimited yearly' in bp.locator('.plan', has_text='Centre').inner_text(), 'plan cards show the teacher limits')
     check(bp.request.get(B + '/invoice-design/sample?design=sample:classic').status == 403, 'Teacher plan: no PDF invoices')
     shot(ad, 'admin-clients', False)
     ad.locator('.prow').first.click(); ad.wait_for_selector('.hero'); cl = ad.url
@@ -484,6 +489,7 @@ with sync_playwright() as p:
 
     # ---- Teachers: profiles, classes (with clash warning), timetable, own login, held / cancelled log ----
     a.goto(B + '/teachers'); check('No teachers yet' in a.inner_text('main'), 'teachers page starts empty')
+    check('0 / 10 active teachers' in a.inner_text('main'), 'Institute plan allows 10 teachers')
     a.goto(B + '/teachers/new'); a.fill('[name=name]', 'Mr. Rajan'); a.fill('[name=subjects]', 'Physics, Maths'); a.fill('[name=phone]', '0771234567'); a.fill('[name=bank]', 'BOC Trinco 1234')
     check('Teacher added' in submit(a, a.get_by_role('button', name='Add teacher')), 'owner adds a teacher'); t_url = a.url.split('?')[0]
     for c in ['O/L Maths', 'A/L Physics']:
@@ -554,6 +560,8 @@ with sync_playwright() as p:
     ad.goto(cl); ad.select_option('[name=plan]', 'centre'); ad.fill('[name=months]', '1'); ad.fill('[name=amount]', '7500'); ad.fill('[name=reference]', 'SLIP-2')
     check('Centre plan active until' in submit(ad, ad.get_by_role('button', name='Activate plan')), 'admin moves the client to the Centre plan')
     tch.goto(B + '/fees'); check(menu(tch) == ['Dashboard', 'Students', 'Fees', 'Expenses', 'Reminders'], f'on Centre the cashier gets Expenses: {menu(tch)}')
+    a.goto(B + '/teachers'); check('/ 20 active teachers' in a.inner_text('main'), f"Centre monthly allows 20 teachers")
+    plan('set', 'a@test.lk', 'centre', '12'); a.goto(B + '/teachers'); check('unlimited on your plan' in a.inner_text('main'), 'Centre yearly: unlimited teachers')
     import datetime, re as _re
     amt = lambda txt: float(_re.sub(r'[^0-9.\-]', '', txt.replace('LKR', '')) or 0)
     a.set_viewport_size({'width': 1280, 'height': 860}); a.goto(B + '/expenses')

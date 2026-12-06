@@ -281,6 +281,18 @@ const ta: Record<string, string> = {
   'Reason, e.g. teacher is sick': 'காரணம், உ.ம். ஆசிரியர் சுகவீனம்',
   'Tell the parents': 'பெற்றோருக்குத் தெரிவி',
   'Cancel class': 'வகுப்பை ரத்து செய்',
+  'active teachers': 'செயலில் உள்ள ஆசிரியர்கள்',
+  'unlimited on your plan': 'உங்கள் திட்டத்தில் வரம்பில்லை',
+  'active teachers on your plan': 'செயலில் உள்ள ஆசிரியர்கள் (திட்ட வரம்பு)',
+  'Your plan allows 1 teacher.': 'உங்கள் திட்டத்தில் 1 ஆசிரியர் மட்டுமே.',
+  'Your plan allows up to': 'உங்கள் திட்டத்தில் அதிகபட்சம்',
+  'Pay yearly for unlimited teachers.': 'வருடாந்தமாகச் செலுத்தினால் வரம்பற்ற ஆசிரியர்கள்.',
+  'Choose a bigger plan for more teachers.': 'மேலும் ஆசிரியர்களுக்கு பெரிய திட்டத்தைத் தெரிவுசெய்யுங்கள்.',
+  'Active teachers': 'செயலில் உள்ள ஆசிரியர்கள்',
+  'teachers monthly, unlimited yearly': 'ஆசிரியர்கள் (மாதாந்தம்), வருடாந்தம் வரம்பற்றது',
+  '1 teacher': '1 ஆசிரியர்',
+  'teachers': 'ஆசிரியர்கள்',
+  'You have more students, staff or teachers than this plan allows': 'இந்தத் திட்டம் அனுமதிப்பதைவிட அதிக மாணவர், ஊழியர் அல்லது ஆசிரியர்கள் உள்ளனர்',
 };
 export async function getT() {
   const lang: 'en' | 'ta' = (await cookies()).get('lang')?.value === 'ta' ? 'ta' : 'en';
