@@ -26,7 +26,7 @@ export function ReceiptCard({ r, t }: { r: any; t: (s: string) => string }) {
     <div className="rbody">
       <PaidSeal label={r.voided ? 'VOID' : full ? 'PAID' : 'PART PAID'} name={r.inst} date={date} tone={r.voided ? 'void' : full ? 'paid' : 'part'} />
       {[[t('Date'), r.paid_on], [t('Student'), r.sid ? `${r.name} (${r.sid})` : r.name], [t('Class'), r.cls], [r.kind === 'monthly' ? t('Month') : t('For'), billLabel(r, t)],
-        [r.kind === 'monthly' ? t('Month fee') : t('Fee'), money(r.fee_cents)], [t('Due date'), r.due_date], [t('Method'), r.method]].map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v}</b></div>)}
+        [r.kind === 'monthly' ? t('Month fee') : t('Fee'), money(r.fee_cents)], ...(full || r.voided ? [] : [[t('Balance due by'), r.due_date]]), [t('Method'), r.method]].map(([k, v]) => <div className="kv" key={k}><span>{k}</span><b>{v}</b></div>)}
       <div className="rtotal"><span>{t('Amount paid')}</span><b>{money(r.amount_cents)}</b></div>
       {!r.voided && <div className={`rleft ${full ? 'good' : 'warn'}`}>{full ? t('Paid in full') : <>{t('Balance due')}: <b>{money(r.left_cents)}</b> · {t('due by')} <b>{r.due_date}</b></>}</div>}
     </div>

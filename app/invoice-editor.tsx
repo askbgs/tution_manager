@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { INVOICE_SAMPLES, INVOICE_WORDS, renderInvoice, sampleInvoice, unknownInvoiceWords, type InvoiceData } from '@/lib/invoice';
 import { Submit } from './submit';
 
-type L = Record<'name' | 'html' | 'start' | 'pick' | 'preview' | 'words' | 'use' | 'save' | 'saving' | 'needPaid' | 'unknown' | 'full' | 'part', string>;
+type L = Record<'name' | 'html' | 'start' | 'pick' | 'preview' | 'words' | 'use' | 'save' | 'saving' | 'needPaid' | 'unknown' | 'full' | 'part' | 'sections', string>;
 type B = Pick<InvoiceData, 'institute' | 'logoUrl' | 'tagline' | 'address' | 'phone'>;
 /** Editor for an invoice design (HTML for an A4 page) with a live preview of a part-paid and a fully paid receipt. */
 export function InvoiceEditor({ action, id, name, html, brand, inUse, l }: { action: (f: FormData) => void; id?: number; name: string; html: string; brand: B; inUse: boolean; l: L }) {
@@ -30,6 +30,7 @@ export function InvoiceEditor({ action, id, name, html, brand, inUse, l }: { act
       <label className="field grow"><span>{l.html}</span><textarea name="html" value={code} onChange={(e) => { setCode(e.target.value); setErr(''); }} spellCheck={false} className="code" rows={24} /></label>
       {err && <p className="note err small eerr" role="alert">{err}</p>}
       <p className="muted small">{l.words}: {INVOICE_WORDS.map((x) => <code key={x}>{`{{${x}}}`} </code>)}</p>
+      <p className="muted small">{l.sections}: <code>{'{{#if_balance}}…{{/if_balance}}'}</code> <code>{'{{#if_paid}}…{{/if_paid}}'}</code></p>
       <label className="check"><input type="checkbox" name="use" defaultChecked={inUse} />{l.use}</label>
       <div className="savebar inline"><Submit icon="check" label={l.save} busy={l.saving} /></div>
     </div>

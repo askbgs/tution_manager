@@ -658,7 +658,7 @@ with sync_playwright() as p:
     a.goto(B + '/reminders'); bub = [x for x in a.locator('.bubble').all_inner_texts() if 'We received LKR 1,000.00 for Zara New' in x]
     check(len(bub) == 1 and '/r/' in bub[0] and 'Balance LKR 1,500.00, due by' in bub[0] and 'Total still to pay' in bub[0] and 'Next payment' in bub[0], f'the receipt email lists the receipt, its balance and due date, a link and what is still due: {bub[:1]}')
     link = _re2.search(r'(https?://\S+/r/\S+)', bub[0]).group(1) if bub else B + '/r/x'
-    pub = br.new_context().new_page(); pub.goto(link); check('Zara New' in pub.inner_text('body') and 'LKR 1,000.00' in pub.inner_text('.receipt') and 'Due date' in pub.inner_text('.receipt') and 'due by' in pub.inner_text('.rleft'), 'the parent opens the receipt (with due date and balance) without signing in')
+    pub = br.new_context().new_page(); pub.goto(link); check('Zara New' in pub.inner_text('body') and 'LKR 1,000.00' in pub.inner_text('.receipt') and 'Balance due by' in pub.inner_text('.receipt') and 'due by' in pub.inner_text('.rleft'), 'the parent opens the receipt (with due date and balance) without signing in')
     r404 = pub.goto(link[:-3] + 'abc'); check(r404.status == 404, 'a changed receipt link does not open'); pub.context.close()
     wa = [x for x in a.locator('.mrow').all_inner_texts() if 'Payment received' in x and 'Zara New' in x]
     check(len(wa) == 1 and '+447700900123' in wa[0] and '/r/' in wa[0] and 'receipt #' in wa[0], 'the WhatsApp receipt goes to the WhatsApp number with the receipt link')

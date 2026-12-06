@@ -38,7 +38,7 @@ export function invoiceValues(d: InvoiceData) {
     institute: esc(d.institute), tagline: esc(d.tagline ?? ''), address: esc(d.address ?? ''), phone: esc(d.phone ?? ''),
     receipt_no: `#${String(d.receiptNo).padStart(5, '0')}`, date: esc(d.date), student: esc(d.student), student_id: esc(d.studentId ?? ''), parent: esc(d.parent ?? ''),
     class: esc(d.cls), for: esc(d.forWhat), fee: lkr(d.fee), paid: lkr(d.paid), paid_before: lkr(d.paidBefore), total_paid: lkr(d.paidBefore + d.paid),
-    balance: lkr(Math.max(0, d.balance)), due_date: esc(d.dueDate), method: esc(d.method[0]?.toUpperCase() + d.method.slice(1)), status,
+    balance: lkr(Math.max(0, d.balance)), due_date: !d.voided && d.balance > 0 ? esc(d.dueDate) : '', method: esc(d.method[0]?.toUpperCase() + d.method.slice(1)), status,
     balance_note: d.voided ? 'This payment was cancelled.' : full ? 'Paid in full. Thank you!' : `Balance ${lkr(d.balance)} to be paid by ${esc(d.dueDate)}`,
     seal: sealSvg(status, d.institute, sealDate, color), year: String(new Date().getFullYear()),
   } as Record<string, string>;
@@ -52,9 +52,17 @@ export function cleanInvoice(html: string) {
     .replace(/\son\w+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, '')
     .replace(/(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2/gi, '$1="#"');
 }
+/**
+ * Parts shown only sometimes: {{#if_balance}}…{{/if_balance}} only when something is still owed (e.g. the next due date),
+ * {{#if_paid}}…{{/if_paid}} only when the fee is paid in full.
+ */
+export const INVOICE_SECTIONS = ['if_balance', 'if_paid'] as const;
 export const renderInvoice = (template: string, d: InvoiceData) => {
-  const v = invoiceValues(d);
-  return cleanInvoice(template).replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => (k in v ? v[k] : m));
+  const v = invoiceValues(d), owed = !d.voided && d.balance > 0;
+  const show: Record<string, boolean> = { if_balance: owed, if_paid: !d.voided && !owed };
+  return cleanInvoice(template)
+    .replace(/\{\{\s*#(\w+)\s*\}\}([\s\S]*?)\{\{\s*\/\1\s*\}\}/g, (m, k, inner) => (k in show ? (show[k] ? inner : '') : m))
+    .replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k) => (k in v ? v[k] : m));
 };
 export const unknownInvoiceWords = (html: string) => [...html.matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]).filter((k) => !(INVOICE_WORDS as readonly string[]).includes(k));
 
@@ -82,9 +90,9 @@ th{background:#f0fdfa;color:#0f766e;text-align:left;padding:10px;font-size:12px;
   `<div class="wrap"><div class="head"><div>{{logo}}</div><div class="inst"><h1>{{institute}}</h1><p>{{tagline}}</p><p>{{address}}</p><p>{{phone}}</p></div></div>
 <div class="title"><h2>PAYMENT RECEIPT</h2><div class="no">{{receipt_no}}</div></div>
 <div class="info"><div><span>Student</span><b>{{student}}</b></div><div><span>Date</span><b>{{date}}</b></div><div><span>Student ID</span><b>{{student_id}}</b></div><div><span>Paid by</span><b>{{method}}</b></div>
-<div><span>Parent</span><b>{{parent}}</b></div><div><span>Due date</span><b>{{due_date}}</b></div></div>
+<div><span>Parent</span><b>{{parent}}</b></div>{{#if_balance}}<div><span>Balance due by</span><b>{{due_date}}</b></div>{{/if_balance}}</div>
 <table><thead><tr><th>Description</th><th class="r">Fee</th><th class="r">Paid before</th><th class="r">Paid now</th></tr></thead><tbody>${rows}</tbody></table>
-<div class="bottom"><div>{{seal}}</div><div class="tot"><div><span>Fee</span><b>{{fee}}</b></div><div><span>Total paid</span><b>{{total_paid}}</b></div><div class="big"><span>Balance</span><span>{{balance}}</span></div><div><span>Due date</span><b>{{due_date}}</b></div></div></div>
+<div class="bottom"><div>{{seal}}</div><div class="tot"><div><span>Fee</span><b>{{fee}}</b></div><div><span>Total paid</span><b>{{total_paid}}</b></div><div class="big"><span>Balance</span><span>{{balance}}</span></div>{{#if_balance}}<div><span>Next due date</span><b>{{due_date}}</b></div>{{/if_balance}}</div></div>
 <div class="note">{{balance_note}}</div><div class="foot">This is a computer generated receipt from {{institute}}. Thank you.</div></div>`) },
   { key: 'modern', name: 'Modern', note: 'Colour side band and a big amount', html: page(`
 body{display:flex}.band{width:16mm;background:linear-gradient(180deg,#0f766e,#14b8a6)}.main{flex:1;padding:16mm 16mm 12mm}
@@ -98,7 +106,7 @@ th{text-align:left;color:#6b7280;font-size:11px;text-transform:uppercase;letter-
 <div class="amount"><div><small>AMOUNT PAID</small><b>{{paid}}</b></div><div style="text-align:right"><small>STATUS</small><b style="font-size:18px">{{status}}</b></div></div>
 <div class="grid"><div><span>Student</span><b>{{student}}</b><br><small>{{student_id}}</small></div><div><span>Class</span><b>{{class}}</b><br><small>{{for}}</small></div><div><span>Paid by</span><b>{{method}}</b></div></div>
 <table><thead><tr><th>Item</th><th class="r">Fee</th><th class="r">Paid before</th><th class="r">Paid now</th></tr></thead><tbody>${rows}</tbody></table>
-<div class="end"><div class="bal">Balance<b>{{balance}}</b>Due date: <b style="display:inline;font-size:15px;color:#1f2937">{{due_date}}</b><p>{{balance_note}}</p></div><div>{{seal}}</div></div>
+<div class="end"><div class="bal">Balance<b>{{balance}}</b>{{#if_balance}}Next due date: <b style="display:inline;font-size:15px;color:#1f2937">{{due_date}}</b>{{/if_balance}}<p>{{balance_note}}</p></div><div>{{seal}}</div></div>
 <div class="foot">{{institute}} · {{address}} · {{phone}}</div></div>`) },
   { key: 'minimal', name: 'Minimal', note: 'Black and white, prints well anywhere', html: page(`
 .wrap{padding:22mm}.h{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:30px}.h h1{margin:0;font-size:26px;font-weight:300;letter-spacing:.2em}
@@ -110,7 +118,7 @@ th{text-align:left;font-size:10px;letter-spacing:.15em;text-transform:uppercase;
   `<div class="wrap" style="position:relative"><div class="h"><div>{{logo}}<div class="inst">{{institute}}</div><div class="meta">{{address}}<br>{{phone}}</div></div><h1>RECEIPT</h1></div>
 <div class="two"><div><div class="lbl">Received from</div><b>{{student}}</b> {{student_id}}<br>{{parent}}</div><div style="text-align:right"><div class="lbl">Receipt</div><b>{{receipt_no}}</b><br>{{date}}<br>{{method}}</div></div>
 <table><thead><tr><th>Description</th><th class="r">Fee</th><th class="r">Paid before</th><th class="r">Paid now</th></tr></thead><tbody>${rows}</tbody></table>
-<div class="sum"><div><span>Total paid</span><span>{{total_paid}}</span></div><div class="t"><span>Balance</span><span>{{balance}}</span></div><div><span>Due date</span><span>{{due_date}}</span></div></div>
+<div class="sum"><div><span>Total paid</span><span>{{total_paid}}</span></div><div class="t"><span>Balance</span><span>{{balance}}</span></div>{{#if_balance}}<div><span>Next due date</span><span>{{due_date}}</span></div>{{/if_balance}}</div>
 <div class="seal">{{seal}}</div><div class="foot">{{balance_note}}<br>{{institute}} — {{tagline}}</div></div>`) },
   { key: 'bold', name: 'Bold banner', note: 'Colourful banner with a large seal', html: page(`
 .banner{background:#1e3a8a;background-image:linear-gradient(120deg,#1e3a8a,#7c3aed);color:#fff;padding:14mm 18mm 18mm;display:flex;justify-content:space-between;align-items:center}
@@ -121,7 +129,7 @@ th{text-align:left;padding:10px;background:#eef2ff;color:#3730a3;font-size:11px;
 .bot{display:flex;justify-content:space-between;align-items:center;margin:16px 14mm 0}.box{padding:16px 20px;border-radius:14px;background:#f5f3ff;min-width:270px}.box div{display:flex;justify-content:space-between;padding:4px 0}.box .big{font-size:17px;font-weight:800;color:#3730a3}
 .note{margin:14px 14mm 0;color:#4b5563}.foot{margin:24px 14mm;color:#9ca3af;font-size:11px;text-align:center}`,
   `<div class="banner"><div><span class="logo">{{logo}}</span><h1>{{institute}}</h1><p>{{tagline}}</p></div><div style="text-align:right"><p>PAYMENT RECEIPT</p><h1>{{receipt_no}}</h1><p>{{date}}</p></div></div>
-<div class="card"><div class="row"><div><div class="k">Student</div><div class="v">{{student}}</div><div class="sub">{{student_id}} · {{parent}}</div></div><div><div class="k">Paid by</div><div class="v">{{method}}</div></div><div><div class="k">Due date</div><div class="v">{{due_date}}</div></div></div>
+<div class="card"><div class="row"><div><div class="k">Student</div><div class="v">{{student}}</div><div class="sub">{{student_id}} · {{parent}}</div></div><div><div class="k">Paid by</div><div class="v">{{method}}</div></div>{{#if_balance}}<div><div class="k">Next due date</div><div class="v">{{due_date}}</div></div>{{/if_balance}}</div>
 <table style="margin-top:18px"><thead><tr><th>For</th><th class="r">Fee</th><th class="r">Paid before</th><th class="r">Paid now</th></tr></thead><tbody>${rows}</tbody></table></div>
 <div class="bot"><div>{{seal}}</div><div class="box"><div><span>Paid now</span><b>{{paid}}</b></div><div><span>Total paid</span><b>{{total_paid}}</b></div><div class="big"><span>Balance</span><span>{{balance}}</span></div></div></div>
 <div class="note">{{balance_note}}</div><div class="foot">{{address}} · {{phone}}</div>`) },
