@@ -337,3 +337,11 @@ When a staff member closes the day (Close the day), the owner gets a summary thr
 - **Email** to the owner's login email with a **PDF** attached: cash received, paid out, expected and counted, over/short, the note, every payment the staff member recorded that day (receipt, student, what for, method, amount, totals by method) and every expense.
 - **WhatsApp** to the institute mobile (from sign-up) with the same figures and a link to the PDF.
 Closing the same day again sends an updated summary. The PDF link is signed (`/d/<id>.<signature>`). Listed under Reminders as "Day-end summary".
+
+## Teachers (phase 1, all plans)
+Menu: Classroom → Teachers (needs the "See teachers" permission; "Add and edit teachers" to change them; both are in Office admin).
+- **Profiles**: name, subjects, phone, WhatsApp, email, qualifications, and private details (NIC, bank account, notes) that only staff who can edit teachers see.
+- **Classes**: give a teacher classes or course batches from their page, or from the class/batch page. If the times clash with another of their classes on the same day, it is refused with the clash shown; tick "Assign anyway" to keep both.
+- **Weekly timetable** on each teacher's page, with hours per week and this month's held / cancelled / substitute counts.
+- **Teacher login**: "Give login" creates a staff login with the Teacher role (counts against the plan's staff limit), or link an existing staff login. With "Sees only their own classes and students" on (default), the teacher sees only their classes, batches, students and attendance, and gets a **My timetable** page with today's classes.
+- **Class log**: saving attendance marks the class as held (by the teacher who took the roll, or the class's only teacher). On the attendance page you can record a substitute ("Taken by another teacher?") or cancel the class with a reason; for today or later, parents get a "Class cancelled" message (kind `cancelled`, by their chosen channels). Undo is available.

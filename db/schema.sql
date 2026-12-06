@@ -358,3 +358,32 @@ ALTER TABLE institute ADD COLUMN IF NOT EXISTS invoice_design text NOT NULL DEFA
 GRANT UPDATE (invoice_design, invoice_attach) ON institute TO tcm_app;
 -- A file sent with an email (the PDF invoice): n8n downloads it from this signed link.
 ALTER TABLE message ADD COLUMN IF NOT EXISTS attachment_url text, ADD COLUMN IF NOT EXISTS attachment_name text;
+
+-- ---------- Teachers: profiles, the classes they take, and whether each class was held ----------
+CREATE TABLE IF NOT EXISTS teacher (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE,
+  name text NOT NULL, phone text, whatsapp text, email text, subjects text, qualifications text, nic text, bank text, notes text,
+  active boolean NOT NULL DEFAULT true, own_only boolean NOT NULL DEFAULT true,
+  user_id int REFERENCES app_user ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(), UNIQUE (institute_id, id));
+CREATE UNIQUE INDEX IF NOT EXISTS teacher_user ON teacher (user_id) WHERE user_id IS NOT NULL;
+CREATE TABLE IF NOT EXISTS class_teacher (
+  institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE, class_id int NOT NULL, teacher_id int NOT NULL,
+  PRIMARY KEY (class_id, teacher_id),
+  FOREIGN KEY (institute_id, class_id) REFERENCES class (institute_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (institute_id, teacher_id) REFERENCES teacher (institute_id, id) ON DELETE CASCADE);
+-- One row per class per day: held (by whom, a substitute if not the usual teacher) or cancelled (why).
+CREATE TABLE IF NOT EXISTS class_held (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE, class_id int NOT NULL, day date NOT NULL,
+  status text NOT NULL CHECK (status IN ('held','cancelled')), teacher_id int, extra boolean NOT NULL DEFAULT false, note text,
+  recorded_by int REFERENCES app_user ON DELETE SET NULL, updated_at timestamptz NOT NULL DEFAULT now(), UNIQUE (class_id, day),
+  FOREIGN KEY (institute_id, class_id) REFERENCES class (institute_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (institute_id, teacher_id) REFERENCES teacher (institute_id, id) ON DELETE SET NULL (teacher_id));
+DO $$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['teacher','class_teacher','class_held'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant ON %I', t);
+    EXECUTE format($p$CREATE POLICY tenant ON %I TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int)$p$, t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO tcm_app', t);
+  END LOOP;
+END $$;
+GRANT USAGE, SELECT ON SEQUENCE teacher_id_seq, class_held_id_seq TO tcm_app;

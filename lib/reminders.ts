@@ -6,8 +6,8 @@ import { baseUrl } from './receipt-link';
 import { PLANS, smsUnits, smsUsed, SMS_OVER } from './plans';
 import { summary, type Session } from './schedule';
 
-export type Kind = 'before' | 'overdue' | 'overdue7' | 'absent' | 'timetable' | 'timechange' | 'course' | 'custom';
-type P = { student: string; cls: string; institute: string; amount?: number; date: string; time?: string; times: string; plan: string };
+export type Kind = 'before' | 'overdue' | 'overdue7' | 'absent' | 'timetable' | 'timechange' | 'course' | 'custom' | 'cancelled';
+type P = { student: string; cls: string; institute: string; amount?: number; date: string; time?: string; times: string; plan: string; note?: string };
 const at = (p: P) => (p.time ? ` (${p.time})` : '');
 const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
   en: {
@@ -19,6 +19,7 @@ const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
     timechange: (p) => `Class time change: ${p.student}'s ${p.cls} class is now ${p.times}. - ${p.institute}`,
     course: (p) => `${p.student} is enrolled in ${p.cls}, ${p.date}.${p.times ? ` Class times: ${p.times}.` : ''} Fees: ${p.plan}. - ${p.institute}`,
     custom: () => '',
+    cancelled: (p) => `Class cancelled: ${p.student}'s ${p.cls} class on ${p.date}${p.time ? ` (${p.time})` : ''} will not be held. ${p.note ?? ''} - ${p.institute}`,
   },
   ta: {
     before: (p) => `நினைவூட்டல்: ${p.student} இன் ${p.cls} வகுப்புக் கட்டணம் ${money(p.amount!)}, ${p.date} அன்று செலுத்த வேண்டும். - ${p.institute}`,
@@ -29,6 +30,7 @@ const TEXT: Record<'en' | 'ta', Record<Kind, (p: P) => string>> = {
     timechange: (p) => `நேர மாற்றம்: ${p.student} இன் ${p.cls} வகுப்பு இனி ${p.times}. - ${p.institute}`,
     course: (p) => `${p.student} ${p.cls} பாடநெறியில் சேர்க்கப்பட்டார், ${p.date}.${p.times ? ` வகுப்பு நேரங்கள்: ${p.times}.` : ''} கட்டணம்: ${p.plan}. - ${p.institute}`,
     custom: () => '',
+    cancelled: (p) => `வகுப்பு ரத்து: ${p.date}${p.time ? ` (${p.time})` : ''} ${p.student} இன் ${p.cls} வகுப்பு நடைபெறாது. ${p.note ?? ''} - ${p.institute}`,
   },
 };
 
@@ -58,8 +60,8 @@ async function queueOne(q: Q, s: any, channel: string, key: string, kind: Kind, 
   const part = bill ? billPart(bill, s.language) : '', cls = part ? `${clsName} (${part})` : clsName, plan = course ? planText(course, s.language) : '';
   const lang = s.language as 'en' | 'ta', vars = { student: s.name, student_id: s.code ?? '', parent: s.parent_name ?? '', class: cls, institute: s.institute, amount: amount != null ? money(amount) : '', date, time: time ?? '', times, plan };
   // The institute's own wording (Reminders → Message wording) replaces the built-in text; custom messages are written by them.
-  const own = kind === 'custom' ? (lang === 'ta' && text?.ta?.trim() ? text.ta : text?.en ?? '') : s.tpl?.[`${kind}.${lang}`];
-  let body = own ? fill(own, vars) : TEXT[lang][kind]({ student: s.name, cls, institute: s.institute, amount, date, time, times, plan });
+  const own = kind === 'cancelled' ? null : kind === 'custom' ? (lang === 'ta' && text?.ta?.trim() ? text.ta : text?.en ?? '') : s.tpl?.[`${kind}.${lang}`];
+  let body = own ? fill(own, vars) : TEXT[lang][kind]({ student: s.name, cls, institute: s.institute, amount, date, time, times, plan, note: kind === 'cancelled' ? text?.en ?? '' : '' });
   if (!body.trim()) return 0;
   // Typographic dashes and dots would make an English SMS Unicode (70 characters a unit instead of 160).
   if (channel === 'sms') body = body.replace(/[–—]/g, '-').replace(/ · /g, '; ');
@@ -128,5 +130,5 @@ export function defaultWording(kind: Exclude<Kind, 'custom'>, lang: 'en' | 'ta')
 }
 export const WORDING_KINDS = ['before', 'overdue', 'overdue7', 'absent', 'timetable', 'timechange', 'course'] as const;
 
-const SUBJECT_EN: Record<Kind, string> = { before: 'Fee reminder', overdue: 'Fee overdue', overdue7: 'Second reminder: fee unpaid', absent: 'Absence notice', timetable: 'Class times', timechange: 'Class time change', course: 'Course enrolment', custom: 'Message from {institute}' };
-const SUBJECT_TA: Record<Kind, string> = { before: 'கட்டண நினைவூட்டல்', overdue: 'கட்டணம் தாமதம்', overdue7: 'இரண்டாவது நினைவூட்டல்: கட்டணம் செலுத்தப்படவில்லை', absent: 'வரவின்மை அறிவித்தல்', timetable: 'வகுப்பு நேரங்கள்', timechange: 'வகுப்பு நேர மாற்றம்', course: 'பாடநெறிச் சேர்க்கை', custom: '{institute} இலிருந்து செய்தி' };
+const SUBJECT_EN: Record<Kind, string> = { before: 'Fee reminder', overdue: 'Fee overdue', overdue7: 'Second reminder: fee unpaid', absent: 'Absence notice', timetable: 'Class times', timechange: 'Class time change', course: 'Course enrolment', custom: 'Message from {institute}', cancelled: 'Class cancelled' };
+const SUBJECT_TA: Record<Kind, string> = { before: 'கட்டண நினைவூட்டல்', overdue: 'கட்டணம் தாமதம்', overdue7: 'இரண்டாவது நினைவூட்டல்: கட்டணம் செலுத்தப்படவில்லை', absent: 'வரவின்மை அறிவித்தல்', timetable: 'வகுப்பு நேரங்கள்', timechange: 'வகுப்பு நேர மாற்றம்', course: 'பாடநெறிச் சேர்க்கை', custom: '{institute} இலிருந்து செய்தி', cancelled: 'வகுப்பு ரத்து' };

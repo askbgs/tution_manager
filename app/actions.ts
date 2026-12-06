@@ -9,7 +9,7 @@ import { redirect, unstable_rethrow } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { system, tenant, type Q } from '@/lib/db';
 import { normalize } from '@/lib/permissions';
-import { can, checkPassword, currentUser, endOtherSessions, hashPassword, requireUser, startSession } from '@/lib/auth';
+import { can, checkPassword, currentUser, endOtherSessions, hashPassword, mayClass, requireUser, startSession } from '@/lib/auth';
 import { beginChallenge } from './mfa-actions';
 import { checkActivationCode, sendActivationCode } from '@/lib/activation';
 import { instituteName, localPhone, mobile, personName, signupEmail } from '@/lib/validate';
@@ -312,6 +312,7 @@ export async function sendTimetable(f: FormData) {
 export async function saveAttendance(f: FormData) {
   const u = await requireUser({ perm: 'attendance' }), cls = Number(str(f, 'class_id')), day = str(f, 'day');
   await done(`/attendance?class=${cls}&day=${isDate(day) ? day : today()}`, () => tenant(u.institute_id, async (q) => {
+    if (!mayClass(u, cls)) throw new UserError('This is not one of your classes');
     if (!isDate(day) || day > today()) throw new UserError('Choose today or an earlier date');
     const roll = await q('SELECT e.student_id, c.name AS cls FROM enrolment e JOIN class c ON c.id=e.class_id JOIN student s ON s.id=e.student_id WHERE e.class_id=$1 AND e.active AND s.active', [cls]);
     const shown = new Set(f.getAll('shown').map(Number)), present = new Set(f.getAll('present').map(Number));
@@ -323,6 +324,12 @@ export async function saveAttendance(f: FormData) {
       if (here) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE (dedupe_key=$1 OR dedupe_key LIKE $1 || '@%') AND status='queued'", [key]);
       else { absent++; if (day === today()) await queue(q, r.student_id, 'absent', key, { cls: r.cls, date: day, time }); }
     }
+    // Taking the roll means the class was held: by this teacher, or the class's only teacher (a substitute can be chosen after).
+    const [only] = await q('SELECT CASE WHEN count(*)=1 THEN min(teacher_id) END AS t FROM class_teacher WHERE class_id=$1', [cls]);
+    const sched = (await q('SELECT 1 FROM class_session WHERE class_id=$1 AND weekday=extract(isodow FROM $2::date)', [cls, day])).length > 0;
+    await q(`INSERT INTO class_held (institute_id, class_id, day, status, teacher_id, extra, recorded_by) VALUES ($1,$2,$3,'held',$4,$5,$6)
+      ON CONFLICT (class_id, day) DO UPDATE SET status='held', note=NULL, teacher_id=COALESCE(class_held.teacher_id, EXCLUDED.teacher_id), updated_at=now()`,
+      [u.institute_id, cls, day, u.teacherId ?? only?.t ?? null, !sched, u.id]);
     return `Attendance saved, ${absent} absent`;
   }));
 }

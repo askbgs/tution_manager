@@ -5,6 +5,8 @@ export const PERMS = [
   { key: 'classes', group: 'Classroom', label: 'See classes and class times' },
   { key: 'classes.edit', group: 'Classroom', label: 'Add and edit classes, times and enrolments; send timetables', needs: 'classes' },
   { key: 'attendance', group: 'Classroom', label: 'Mark attendance' },
+  { key: 'teachers', group: 'Classroom', label: 'See teachers and their timetables' },
+  { key: 'teachers.edit', group: 'Classroom', label: 'Add and edit teachers, assign classes, give teachers a login', needs: 'teachers' },
   { key: 'fees', group: 'Money', label: 'See fees and receipts' },
   { key: 'fees.collect', group: 'Money', label: 'Record payments', needs: 'fees' },
   { key: 'fees.manage', group: 'Money', label: 'Create monthly fees', needs: 'fees' },
@@ -20,11 +22,11 @@ export type Perm = (typeof PERMS)[number]['key'];
 export const ALL: Perm[] = PERMS.map((p) => p.key);
 /** Staff added before roles existed keep what staff could do then: everything except voiding receipts, managing the team, and
  *  (added later) seeing profit or managing expenses. */
-export const LEGACY: Perm[] = ALL.filter((p) => !['fees.void', 'team', 'profit', 'expenses.manage'].includes(p));
+export const LEGACY: Perm[] = ALL.filter((p) => !['fees.void', 'team', 'profit', 'expenses.manage', 'teachers.edit'].includes(p));
 export const TEMPLATES: { name: string; perms: Perm[] }[] = [
   { name: 'Teacher', perms: ['students', 'classes', 'attendance'] },
   { name: 'Cashier', perms: ['students', 'fees', 'fees.collect', 'reminders', 'expenses'] },
-  { name: 'Office admin', perms: ['students', 'students.edit', 'classes', 'classes.edit', 'attendance', 'fees', 'fees.collect', 'fees.manage', 'reminders', 'expenses'] },
+  { name: 'Office admin', perms: ['students', 'students.edit', 'classes', 'classes.edit', 'attendance', 'teachers', 'teachers.edit', 'fees', 'fees.collect', 'fees.manage', 'reminders', 'expenses'] },
   { name: 'Manager', perms: [...ALL] },
 ];
 /** Keeps only known keys and adds what an action needs to be seen (e.g. "Record payments" needs "See fees"). */

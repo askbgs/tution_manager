@@ -28,7 +28,7 @@ export async function startSession(userId: number) {
     secure: process.env.COOKIE_SECURE !== 'false' && process.env.NODE_ENV === 'production',
   });
 }
-export type User = { id: number; institute_id: number; name: string; email: string; role: 'owner' | 'staff'; institute: string; activated: boolean; roleName: string | null; perms: Perm[]; plan: PlanKey; finance: boolean };
+export type User = { id: number; institute_id: number; name: string; email: string; role: 'owner' | 'staff'; institute: string; activated: boolean; roleName: string | null; perms: Perm[]; plan: PlanKey; finance: boolean; teacherId: number | null; ownClasses: number[] | null };
 /** Can this user do it? The owner can do everything. */
 /** The owner can do everything their plan includes; staff what their role allows (also within the plan). */
 export const can = (u: Pick<User, 'role' | 'perms'>, p: Perm | 'owner') => p === 'owner' ? u.role === 'owner' : u.perms.includes(p);
@@ -38,14 +38,18 @@ export async function currentUser(): Promise<User | null> {
   const body = parts.length === 4 ? `${id}.${ver}.${exp}` : `${id}.${exp}`;
   if (!mac || !safeEqual(mac, sign(body)) || Number(exp) < Date.now()) return null;
   const rows = await system((q) => q(
-    `SELECT u.id,u.institute_id,u.name,u.email,u.role,u.session_version,u.role_id,r.name AS role_name,r.permissions,i.name AS institute,i.plan,(i.activated_at IS NOT NULL) AS activated
-     FROM app_user u JOIN institute i ON i.id=u.institute_id LEFT JOIN staff_role r ON r.id=u.role_id AND r.institute_id=u.institute_id WHERE u.id=$1 AND u.active`, [Number(id)]));
+    `SELECT u.id,u.institute_id,u.name,u.email,u.role,u.session_version,u.role_id,r.name AS role_name,r.permissions,i.name AS institute,i.plan,(i.activated_at IS NOT NULL) AS activated,
+       t.id AS teacher_id, t.own_only, (SELECT COALESCE(array_agg(ct.class_id),'{}') FROM class_teacher ct WHERE ct.teacher_id=t.id) AS teacher_classes
+     FROM app_user u JOIN institute i ON i.id=u.institute_id LEFT JOIN staff_role r ON r.id=u.role_id AND r.institute_id=u.institute_id
+     LEFT JOIN teacher t ON t.user_id=u.id AND t.institute_id=u.institute_id AND t.active WHERE u.id=$1 AND u.active`, [Number(id)]));
   const u = rows[0];
   if (!u || `v${u.session_version}` !== ver) return null;
   const finance = !!PLANS[u.plan as PlanKey]?.finance;
   const perms = (u.role === 'owner' ? ALL : u.role_id ? normalize(u.permissions ?? []) : LEGACY).filter((p) => finance || !(FINANCE_PERMS as readonly string[]).includes(p));
   return { plan: u.plan, finance, id: u.id, institute_id: u.institute_id, name: u.name, email: u.email, role: u.role, institute: u.institute, activated: u.activated,
-    roleName: u.role === 'owner' ? null : u.role_name ?? null, perms };
+    roleName: u.role === 'owner' ? null : u.role_name ?? null, perms,
+    // A teacher's own login sees only the classes they take (unless the institute lets them see all).
+    teacherId: u.teacher_id ?? null, ownClasses: u.teacher_id && u.own_only && u.role !== 'owner' ? (u.teacher_classes as number[]).map(Number) : null };
 }
 /** Signs out every other browser of this user (and re-signs this one in). */
 export async function endOtherSessions(userId: number) {
@@ -63,3 +67,6 @@ export async function requireUser(opts: { allowEnded?: boolean; perm?: Perm | 'o
   if (!opts.allowEnded && !(await tenant(u.institute_id, (q) => loadStatus(q, u.institute_id))).active) redirect('/billing?ended=1');
   return u;
 }
+
+/** Whether this user may work with a class: everyone, except a teacher limited to their own classes. */
+export const mayClass = (u: Pick<User, 'ownClasses'>, classId: number) => !u.ownClasses || u.ownClasses.includes(classId);

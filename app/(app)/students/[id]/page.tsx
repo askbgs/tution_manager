@@ -13,7 +13,7 @@ import { Notice, type SP } from '../../../ui';
 export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const u = await requireUser({ perm: 'students' }), { t } = await getT(), id = Number((await params).id) || 0;
   const d = await tenant(u.institute_id, async (q) => ({
-    s: (await q('SELECT * FROM student WHERE id=$1', [id]))[0],
+    s: (await q(`SELECT * FROM student s WHERE id=$1 AND ($2::int[] IS NULL OR EXISTS (SELECT 1 FROM enrolment e WHERE e.student_id=s.id AND e.active AND e.class_id = ANY($2)))`, [id, u.ownClasses]))[0],
     courses: await q(`SELECT c.id, c.name, c.starts_on, c.active, k.id AS course_id, k.name AS course, k.months, e.plan, e.status, e.discount_note,
         COALESCE(sum(b.amount_cents),0)::bigint AS billed, COALESCE(sum(b.paid_cents),0)::bigint AS paid, COALESCE(sum(b.balance_cents) FILTER (WHERE b.due_date < $2),0)::bigint AS overdue
       FROM enrolment e JOIN class c ON c.id=e.class_id JOIN course k ON k.id=c.course_id LEFT JOIN invoice_balance b ON b.student_id=e.student_id AND b.class_id=e.class_id

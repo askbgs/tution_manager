@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     await backfillStudentCodes(db, u.institute_id);
     return {
     counts: (await db(`SELECT count(*) FILTER (WHERE active) AS active, count(*) FILTER (WHERE NOT active) AS inactive, count(*) AS all,
-      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM invoice_balance b WHERE b.student_id=s.id AND b.balance_cents>0 AND b.due_date<$1)) AS due FROM student s`, [today()]))[0],
+      count(*) FILTER (WHERE EXISTS (SELECT 1 FROM invoice_balance b WHERE b.student_id=s.id AND b.balance_cents>0 AND b.due_date<$1)) AS due FROM student s WHERE ($2::int[] IS NULL OR EXISTS (SELECT 1 FROM enrolment e WHERE e.student_id=s.id AND e.active AND e.class_id = ANY($2)))`, [today(), u.ownClasses]))[0],
     rows: await db(
       `SELECT s.id,s.name,s.code,s.parent_name,s.parent_phone,s.parent_email,s.channel,s.channels,s.consent,s.active,
               COALESCE((SELECT json_agg(c.name ORDER BY c.name) FROM enrolment e JOIN class c ON c.id=e.class_id WHERE e.student_id=s.id AND e.active),'[]') AS classes,
@@ -27,7 +27,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         WHERE ($1='' OR strpos(lower(s.name||' '||COALESCE(s.parent_name,'')||' '||COALESCE(s.parent_phone,'')||' '||COALESCE(s.code,'')), lower($1))>0)
           AND ($3='all' OR ($3='active' AND s.active) OR ($3='inactive' AND NOT s.active)
                OR ($3='due' AND EXISTS (SELECT 1 FROM invoice_balance b WHERE b.student_id=s.id AND b.balance_cents>0 AND b.due_date<$2)))
-        ORDER BY s.active DESC, s.name LIMIT 500`, [q, today(), status]),
+          AND ($4::int[] IS NULL OR EXISTS (SELECT 1 FROM enrolment e WHERE e.student_id=s.id AND e.active AND e.class_id = ANY($4)))
+        ORDER BY s.active DESC, s.name LIMIT 500`, [q, today(), status, u.ownClasses]),
   }; });
   const tabs = [['active', t('Active')], ['due', t('Fees overdue')], ['inactive', t('Inactive')], ['all', t('All')]];
   const qs = (st: string) => `/students?status=${st}${q ? `&q=${encodeURIComponent(q)}` : ''}`;

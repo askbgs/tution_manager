@@ -11,7 +11,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser({ perm: 'classes' }), { t, lang } = await getT();
   const rows = await tenant(u.institute_id, (q) => q(`SELECT c.*, ${SESSIONS_SQL('c')} AS sessions, (SELECT count(*)::int FROM enrolment e WHERE e.class_id=c.id AND e.active) AS n,
     COALESCE((SELECT json_agg(name) FROM (SELECT s.name FROM enrolment e JOIN student s ON s.id=e.student_id WHERE e.class_id=c.id AND e.active ORDER BY s.name LIMIT 4) x),'[]') AS names
-    FROM class c WHERE c.course_id IS NULL ORDER BY c.active DESC, c.name`));
+    FROM class c WHERE c.course_id IS NULL AND ($1::int[] IS NULL OR c.id = ANY($1)) ORDER BY c.active DESC, c.name`, [u.ownClasses]));
   const total = rows.reduce((a, c) => a + (c.active ? c.n : 0), 0);
   return <><PageHead title={t('Classes')} sub={`${rows.filter((c) => c.active).length} ${t('active')} · ${total} ${t('enrolments')}`}>
       <Link href="/courses" className="btn secondary"><Icon name="grad" />{t('Courses')}</Link>

@@ -482,6 +482,71 @@ with sync_playwright() as p:
     check('Manager' not in opts and 'Teacher' in opts, f'a manager cannot make another manager: {opts}')
     mg.goto(B + '/team?role=new'); check(mg.locator('#role-form input[value="team"]').count() == 0, 'a manager cannot grant "Manage staff and roles"')
 
+    # ---- Teachers: profiles, classes (with clash warning), timetable, own login, held / cancelled log ----
+    a.goto(B + '/teachers'); check('No teachers yet' in a.inner_text('main'), 'teachers page starts empty')
+    a.goto(B + '/teachers/new'); a.fill('[name=name]', 'Mr. Rajan'); a.fill('[name=subjects]', 'Physics, Maths'); a.fill('[name=phone]', '0771234567'); a.fill('[name=bank]', 'BOC Trinco 1234')
+    check('Teacher added' in submit(a, a.get_by_role('button', name='Add teacher')), 'owner adds a teacher'); t_url = a.url.split('?')[0]
+    for c in ['O/L Maths', 'A/L Physics']:
+        a.locator('.assignrow select').select_option(label=c); check(f'{c} given to Mr. Rajan' in submit(a, a.locator('.assignrow button')), f'give the teacher {c}')
+    check(a.locator('.tday.today .tslot', has_text='O/L Maths').count() == 1 and '4.00 PM' in a.inner_text('.tday.today'), 'weekly timetable shows today\'s class with its time')
+    a.goto(B + '/classes/new'); a.fill('[name=name]', 'Science Extra'); a.fill('[name=fee]', '900'); slot(0, [TODAY], '17:00', '19:00'); submit(a, a.get_by_role('button', name='Add class')); sx_url = a.url.split('?')[0]
+    a.goto(t_url); a.locator('.assignrow select').select_option(label='Science Extra'); r = submit(a, a.locator('.assignrow button'))
+    check('already has O/L Maths' in r and 'Assign anyway' in r and a.locator('.tslot', has_text='Science Extra').count() == 0, f'a clashing class is refused with a warning: {r}')
+    a.locator('.assignrow select').select_option(label='Science Extra'); a.locator('.assignrow [name=anyway]').check()
+    check('(times overlap)' in submit(a, a.locator('.assignrow button')), 'the owner can assign it anyway')
+    check('Remove' in a.inner_text('.roster') and 'Class removed' in submit(a, a.locator('.roster li', has_text='Science Extra').get_by_role('button', name='Remove')), 'remove a class from the teacher')
+    a.goto(sx_url); check('Teachers' in a.inner_text('.classteachers') and 'None yet' in a.inner_text('.classteachers'), 'class page shows its teachers')
+    a.goto(cls_url); check('Mr. Rajan' in a.inner_text('.classteachers'), 'class page lists the teacher')
+    a.goto(B + '/teachers'); check('Mr. Rajan' in a.inner_text('.tcard') and 'No login' in a.inner_text('.tcard'), 'teacher card')
+    # A login: the plan's staff limit applies, so link the existing staff login and give it the Teacher role
+    a.goto(t_url); a.fill('[name=email]', 'rajan@test.lk'); a.fill('[name=password]', 'teach-pass-1')
+    check('plan allows' in submit(a, a.get_by_role('button', name='Give login')), 'a new teacher login counts against the plan staff limit')
+    a.goto(B + '/team'); a.locator('.roster li', has_text='teacher@test.lk').locator('select').select_option(label='Teacher')
+    submit(a, a.locator('.roster li', has_text='teacher@test.lk').get_by_role('button', name='Change'))
+    a.goto(t_url); a.locator('.linkexisting summary').click(); a.locator('.linkexisting select').select_option(label='Teacher One · teacher@test.lk')
+    check('Login linked' in submit(a, a.get_by_role('button', name='Link')) and 'teacher@test.lk' in a.inner_text('main'), 'link a staff login to the teacher')
+    tc = staff_login('teacher@test.lk'); mt = menu(tc)
+    check('My timetable' in mt and 'Teachers' not in mt, f'the teacher gets My timetable: {mt}')
+    tc.goto(B + '/my-timetable'); check('O/L Maths' in tc.inner_text('main') and tc.locator('.tslot').count() >= 2, 'the teacher sees their own timetable')
+    tc.goto(B + '/classes'); names = tc.locator('main .ccard b').all_inner_texts() if tc.locator('main .ccard').count() else []
+    check('Science Extra' not in tc.inner_text('main') and 'A/L Physics' in tc.inner_text('main'), f'the teacher sees only their own classes: {names}')
+    tc.goto(sx_url); check('404' in tc.inner_text('body') or 'not found' in tc.inner_text('body').lower(), 'another class cannot be opened')
+    tc.goto(B + '/attendance'); check('Science Extra' not in tc.inner_text('main') and 'O/L Maths' in tc.inner_text('main'), 'attendance lists only the teacher\'s classes')
+    tc.goto(B + f'/attendance?class={sx_url.rsplit("/", 1)[1]}'); check(tc.locator('.rlist').count() == 0, 'the teacher cannot take the roll of another class')
+    # Cancel today's O/L Maths and tell the parents
+    a.goto(B + '/classes'); a.locator('.ccard', has_text='O/L Maths').click(); a.wait_for_selector('.hero'); om_url = a.url.split('?')[0]
+    a.select_option('select[name=student_id]', label='Kavin'); submit(a, a.get_by_role('button', name='Enrol'))
+    while True:
+        st, body = api('pending')
+        if not body or not body['messages']: break
+    om = om_url.rsplit('/', 1)[1]
+    tc.goto(B + f'/attendance?class={om}'); tc.locator('.heldbar summary', has_text='Cancel this class').click(); tc.fill('[name=reason]', 'Teacher is sick')
+    r = submit(tc, tc.get_by_role('button', name='Cancel class')); check('Class marked as cancelled' in r and 'to parents queued' in r, f'the teacher cancels a class and parents are told: {r}')
+    st, body = api('pending'); cm = [m for m in (body['messages'] if body else []) if m['kind'] == 'cancelled']
+    check(cm and any('Teacher is sick' in m['body'] and 'O/L Maths' in m['body'] for m in cm), f'class cancelled message to the parent: {[m["body"] for m in cm]}')
+    check('Cancelled' in tc.inner_text('.heldbar'), 'cancelled shows on the attendance page')
+    check('no longer marked as cancelled' in submit(tc, tc.get_by_role('button', name='Undo cancel')), 'undo a cancel')
+    tc.goto(B + f'/attendance?class={om}'); r = submit(tc, tc.get_by_role('button', name='Save attendance'))
+    check('Held' in tc.inner_text('.heldbar') and 'Mr. Rajan' in tc.inner_text('.heldbar'), 'taking the roll logs the class as held by the teacher')
+    # A substitute took it
+    a.goto(B + '/teachers/new'); a.fill('[name=name]', 'Ms. Devi'); submit(a, a.get_by_role('button', name='Add teacher'))
+    a.goto(B + f'/attendance?class={om}'); a.locator('.heldbar summary', has_text='Taken by another teacher?').click(); a.locator('.heldbar select').select_option(label='Ms. Devi (substitute)')
+    check('class held' in submit(a, a.locator('.heldbar details').first.get_by_role('button', name='Save')) and 'Ms. Devi' in a.inner_text('.heldbar'), 'record a substitute teacher')
+    a.goto(t_url); log = a.inner_text('.heldlog'); check('O/L Maths' in log and 'Taken by another teacher' in log, f'the teacher\'s class log shows the substitute: {log}')
+    check(a.locator('.kpi', has_text='Taken by others').locator('b').first.inner_text().strip() == '1', 'a class taken by a substitute is counted')
+    # Own-only switched off: sees all classes
+    a.locator('[name=own_only]').uncheck(); check('can see all classes' in submit(a, a.locator('form:has([name=own_only])').get_by_role('button', name='Save')), 'owner lets the teacher see all classes')
+    tc.goto(B + '/classes'); check('Science Extra' in tc.inner_text('main'), 'the teacher now sees every class')
+    a.locator('[name=own_only]').check(); submit(a, a.locator('form:has([name=own_only])').get_by_role('button', name='Save'))
+    for path in ['/teachers', t_url.replace(B, ''), '/teachers/new']:
+        a.set_viewport_size({'width': 390, 'height': 820}); a.goto(B + path); wide = a.evaluate(OVERFLOW); check(not wide, f'teacher page fits a phone: {path} {wide}')
+    tc.set_viewport_size({'width': 390, 'height': 820}); tc.goto(B + '/my-timetable'); check(not tc.evaluate(OVERFLOW), 'my timetable fits a phone'); shot(tc, 'm-my-timetable')
+    a.set_viewport_size({'width': 1280, 'height': 860}); a.goto(t_url); shot(a, 'teacher')
+    tc.context.close()
+    check('Login removed' in submit(a, a.get_by_role('button', name='Remove login from teacher')), 'remove the login from the teacher')
+    a.goto(B + '/team'); a.locator('.roster li', has_text='teacher@test.lk').locator('select').select_option(label='Cashier')
+    submit(a, a.locator('.roster li', has_text='teacher@test.lk').get_by_role('button', name='Change'))
+
     # ---- Expenses, profit & loss, day-end cash ----
     a.goto(B + '/'); check(a.locator('nav a[href="/expenses"]').count() == 0, 'the Institute plan has no expenses menu')
     a.goto(B + '/profit'); check('/billing' in a.url and 'Centre plan' in a.inner_text('.note.err'), 'Institute plan: profit & loss points the owner to the Centre plan')

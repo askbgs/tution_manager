@@ -14,8 +14,8 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser({ perm: 'classes' }), { t } = await getT(), sp = await searchParams, edit = can(u, 'classes.edit');
   const courses = await tenant(u.institute_id, (q) => q(`SELECT k.*,
       COALESCE((SELECT json_agg(json_build_object('id', c.id, 'name', c.name, 'starts_on', c.starts_on, 'active', c.active, 'seats', c.seats,
-        'n', (SELECT count(*) FROM enrolment e WHERE e.class_id=c.id AND e.status IN ('active','completed'))) ORDER BY c.starts_on DESC) FROM class c WHERE c.course_id=k.id), '[]') AS batches
-    FROM course k ORDER BY k.active DESC, k.name`));
+        'n', (SELECT count(*) FROM enrolment e WHERE e.class_id=c.id AND e.status IN ('active','completed'))) ORDER BY c.starts_on DESC) FROM class c WHERE c.course_id=k.id AND ($1::int[] IS NULL OR c.id = ANY($1))), '[]') AS batches
+    FROM course k WHERE ($1::int[] IS NULL OR EXISTS (SELECT 1 FROM class c WHERE c.course_id=k.id AND c.id = ANY($1))) ORDER BY k.active DESC, k.name`, [u.ownClasses]));
   const form = <form action={saveCourse} className="sform"><fieldset className="card"><legend><span className="lico"><Icon name="plus" /></span><span><b>{t('New course')}</b><small>{t('For example a 6-month diploma with a registration fee and a monthly fee')}</small></span></legend>
     <div className="fgrid">
       <Field label={t('Course name')}><input name="name" required maxLength={80} placeholder={t('e.g. English Diploma')} /></Field>

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { can, requireUser } from '@/lib/auth';
+import { can, mayClass, requireUser } from '@/lib/auth';
+import { ClassTeachers } from '../../../../../class-teachers';
 import { tenant } from '@/lib/db';
 import { getT } from '@/lib/i18n';
 import { monthsPassed } from '@/lib/courses';
@@ -32,7 +33,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
       others: await q('SELECT id, name, starts_on, seats, active FROM class WHERE course_id=$1 AND id<>$2 AND active ORDER BY starts_on', [cid, bid]),
     };
   });
-  if (!d || !d.k) notFound();
+  if (!d || !d.k || !mayClass(u, bid)) notFound();
   const { b, k } = d, st = batchState(b, k.months), label = b.name.startsWith(k.name + ' · ') ? b.name.slice(k.name.length + 3) : b.name;
   const now = d.roster.filter((r) => r.status === 'active' || r.status === 'completed'), past = d.roster.filter((r) => r.status === 'dropped' || r.status === 'moved');
   const passed = monthsPassed(b.starts_on, d0, k.months), full = k.full_cents ?? k.monthly_cents * k.months, open = st.state === 'upcoming' || st.state === 'running';
@@ -55,6 +56,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {edit && b.sessions.length > 0 && now.length > 0 && b.active && <form action={sendTimetable}><input type="hidden" name="class_id" value={bid} /><button className="secondary"><Icon name="send" />{t('Send class times to parents')}</button></form>}
       </div>
     </section>
+    <ClassTeachers u={u} classId={bid} back={`/courses/${cid}/batch/${bid}`} t={t} />
     <div className="kpis">
       <Kpi icon="users" label={t('Students')} value={`${now.length}${b.seats ? ` / ${b.seats}` : ''}`} foot={past.length ? <small className="muted">{past.length} {t('left or moved')}</small> : undefined} />
       {fees && <><Kpi icon="wallet" label={t('Course fees billed')} value={money(sum('billed'))} />
