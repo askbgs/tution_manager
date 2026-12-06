@@ -306,5 +306,6 @@ On the Fees page, a fee nothing has been paid towards has a ⋯ button (for staf
 ## Paying in part
 
 - Monthly class fees, course month fees and registration fees can be paid in part. On the Fees page the **½** button fills in half the balance (press again for the full balance).
+- When paying less than the balance on the Fees page, an optional "Balance due by" date appears: set it to give the rest a new due date (reminders follow the new date). Leave it as it is to keep the current due date.
 - A student who chose **Full upfront** for a course pays the full course fee in one go: the amount is locked on the Fees page, and a smaller amount is refused (also for "Record payment" on the course pages).
 - Receipts (page, print and email) show the fee's due date and the balance left on it. The receipt email also gives the total still to pay and the next payment with its due date.

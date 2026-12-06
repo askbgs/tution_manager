@@ -354,6 +354,13 @@ export async function pay(f: FormData) {
     const method = ['cash', 'bank', 'other'].includes(str(f, 'method')) ? str(f, 'method') : 'cash';
     const [p] = await q('INSERT INTO payment (institute_id,invoice_id,receipt_no,amount_cents,method,paid_on,recorded_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [u.institute_id, id, receipt_seq, amount, method, today(), u.id]);
     if (amount === b.balance_cents) await q("UPDATE message SET status='cancelled', updated_at=now() WHERE invoice_id=$1 AND status='queued'", [id]);
+    // Part payment: the rest can be given a new due date.
+    const next = str(f, 'next_due');
+    if (next && amount < b.balance_cents) {
+      if (!isDate(next) || next < today()) throw new UserError('The new due date for the balance cannot be in the past');
+      await q('UPDATE invoice SET due_date=$2 WHERE id=$1', [id, next]);
+      await q("UPDATE message SET status='cancelled', updated_at=now() WHERE invoice_id=$1 AND status='queued'", [id]);
+    }
     const mailed = await queueReceiptEmail(q, [p.id], await baseUrl());
     return `Payment recorded, receipt ${receipt_seq}${mailed ? '. The receipt will be emailed to the parent.' : ''}`;
   }));
