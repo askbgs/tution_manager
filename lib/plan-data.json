@@ -1,7 +1,7 @@
 {
   "trialDays": 14,
   "plans": {
-    "trial":     { "name": "Trial",     "priceCents": 0,      "students": 30,  "staff": 1,    "sms": 50,   "finance": true,  "emailDesign": true,  "invoiceDesign": true, "teachers": 20, "teachersYearly": 20 },
+    "trial":     { "name": "Trial",     "priceCents": 0,      "students": 30,  "staff": 1,    "sms": 50,   "finance": true,  "emailDesign": true,  "invoiceDesign": true, "teachers": 1, "teachersYearly": 1 },
     "teacher":   { "name": "Teacher",   "priceCents": 250000, "students": 100, "staff": 1,    "sms": 300,  "finance": false, "emailDesign": false, "invoiceDesign": false, "teachers": 1, "teachersYearly": 1 },
     "institute": { "name": "Institute", "priceCents": 450000, "students": 300, "staff": 3,    "sms": 1000, "finance": false, "emailDesign": true,  "invoiceDesign": true, "teachers": 10, "teachersYearly": 10 },
     "centre":    { "name": "Centre",    "priceCents": 750000, "students": 800, "staff": null, "sms": 2500, "finance": true,  "emailDesign": true,  "invoiceDesign": true, "teachers": 20, "teachersYearly": null }

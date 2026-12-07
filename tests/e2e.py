@@ -425,7 +425,10 @@ with sync_playwright() as p:
     ad.goto(B + '/admin/clients?f=pending'); check(ad.locator('.prow').count() == 1 and 'Third Institute' in ad.inner_text('.plist') and 'Not activated' in ad.inner_text('.plist'), 'admin sees accounts waiting for activation')
     ad.locator('.prow').first.click(); ad.wait_for_selector('.hero'); ad.fill('form:has-text("Activate now") [name=reason]', 'Called the owner on 075 987 6543')
     check('Account activated' in submit(ad, ad.get_by_role('button', name='Activate now')), 'admin can activate an account by hand')
-    tp.goto(B + '/'); check(tp.url.rstrip('/') == B and 'Third Institute' in tp.inner_text('.shell'), 'the client can use the app after admin activation'); tp.context.close()
+    tp.goto(B + '/'); check(tp.url.rstrip('/') == B and 'Third Institute' in tp.inner_text('.shell'), 'the client can use the app after admin activation')
+    tp.goto(B + '/teachers/new'); tp.fill('[name=name]', 'Trial Teacher'); check('Teacher added' in submit(tp, tp.get_by_role('button', name='Add teacher')), 'free trial: one teacher can be added')
+    tp.goto(B + '/teachers/new'); tp.fill('[name=name]', 'Trial Two'); check('free trial allows 1 teacher' in submit(tp, tp.get_by_role('button', name='Add teacher')), 'free trial: a second teacher is refused')
+    tp.goto(B + '/teachers'); check('1 / 1' in tp.inner_text('main'), 'free trial shows the limit of 1 teacher'); tp.context.close()
     # A sign-up that was never activated can be deleted; an active one cannot
     gp = signup('Ghost Academy', 'ghost@test.lk', act=False, ip='10.20.30.40'); gp.context.close()
     ad.goto(B + '/admin/clients?f=pending'); ad.locator('.prow', has_text='Ghost Academy').click(); ad.wait_for_selector('.hero')
@@ -689,12 +692,34 @@ with sync_playwright() as p:
     check('Course added' in submit(a, cf.get_by_role('button', name='Add course')), 'owner adds a 6-month course')
     course_url = a.url.split('?')[0]
     def add_batch(name, start, seats=''):
-        a.goto(course_url); f = a.locator('form', has=a.locator('[name=starts_on]')).first
-        f.locator('[name=name]').fill(name); f.locator('[name=starts_on]').fill(start); f.locator('[name=seats]').fill(seats)
+        a.goto(course_url); a.locator('.hero-actions').get_by_role('button', name='Add batch').click()
+        f = a.locator('dialog[open] form'); f.locator('[name=name]').fill(name); f.locator('[name=starts_on]').fill(start); f.locator('[name=seats]').fill(seats)
         r = submit(a, f.get_by_role('button', name='Add batch')); return r, a.url.split('?')[0]
     r, run_url = add_batch('Running batch', m2.isoformat(), '2'); check('Batch added' in r, 'owner adds a batch that started two months ago')
     check('Month 3 of 6' in a.inner_text('.hero'), f'batch shows how far it has gone: {a.inner_text(".hero")[:120]}')
     r, next_url = add_batch('Next batch', (now + datetime.timedelta(days=20)).isoformat()); check('Batch added' in r, 'owner adds an upcoming batch')
+    # Add batch and Edit course open as popups from the course header
+    a.goto(course_url); check(a.locator('.hero-actions > .btn').all_inner_texts() == ['Edit course', 'Add batch'], 'course header has Edit course and Add batch buttons')
+    check(a.locator('form', has=a.locator('[name=starts_on]')).filter(visible=True).count() == 0, 'no batch form sits on the page until the button is pressed')
+    a.locator('.hero-actions').get_by_role('button', name='Add batch').click(); dlg = a.locator('dialog[open]')
+    check(dlg.count() == 1 and dlg.locator('h2').inner_text() == 'Add batch', 'Add batch opens a popup')
+    dlg.locator('[name=name]').fill('Next batch'); dlg.locator('[name=seats]').fill('7'); dlg.get_by_role('button', name='Add batch').click()
+    dlg.locator('.note.err').wait_for(); check('already exists' in dlg.locator('.note.err').inner_text() and dlg.locator('[name=seats]').input_value() == '7', 'a batch error shows in the popup and keeps what was typed')
+    a.keyboard.press('Escape'); a.wait_for_timeout(300); check(a.locator('dialog[open]').count() == 0, 'Escape closes the popup')
+    a.locator('.hero-actions').get_by_role('button', name='Edit course').click(); dlg = a.locator('dialog[open]')
+    check(dlg.locator('[name=name]').input_value() == 'English Diploma' and dlg.locator('[name=monthly]').input_value() == '3000.00', 'Edit course popup is filled with the course')
+    a.wait_for_timeout(500); shot(a, 'course-edit-modal', False)
+    dlg.locator('[name=full]').fill('0'); dlg.get_by_role('button', name='Save changes').click()
+    dlg.locator('.note.err').wait_for(); check('must be more than 0' in dlg.locator('.note.err').inner_text(), 'a course error shows inside the Edit course popup')
+    dlg.locator('[name=full]').fill('16000'); dlg.locator('[name=description]').fill('Spoken and written English')
+    r = submit(a, dlg.get_by_role('button', name='Save changes')); check('Course saved' in r and 'Spoken and written English' in a.inner_text('.hero'), f'Edit course popup saves: {r}')
+    check(a.locator('dialog[open]').count() == 0, 'the popup closes after saving')
+    a.locator('.hero-actions').get_by_role('button', name='Add batch').click(); dlg = a.locator('dialog[open]')
+    check(dlg.locator('.note.err').count() == 0 and dlg.locator('[name=name]').input_value() == '' and dlg.locator('[name=seats]').input_value() == '', 'reopening the popup starts with a clean form')
+    a.wait_for_timeout(500); shot(a, 'course-batch-modal', False); a.keyboard.press('Escape')
+    a.set_viewport_size({'width': 390, 'height': 820}); a.goto(course_url); a.wait_for_timeout(300); shot(a, 'm-course', False)
+    a.locator('.hero-actions').get_by_role('button', name='Add batch').click(); a.wait_for_timeout(500); shot(a, 'm-course-batch-modal', False); a.keyboard.press('Escape')
+    a.set_viewport_size({'width': 1280, 'height': 860})
     def enrol_c(url, idx, plan='monthly', missed=None, waive=False, discount='', note=''):
         a.goto(url); f = a.locator('form', has=a.locator('[name=plan]'))
         name = f.locator('[name=student_id] option').nth(idx).inner_text(); f.locator('[name=student_id]').select_option(index=idx)

@@ -51,7 +51,7 @@ export async function assertStudentRoom(q: Q, instituteId: number) {
   const s = await loadStatus(q, instituteId), u = await usage(q, instituteId);
   if (u.students + 1 > s.plan.students) throw new UserError(`Your ${s.plan.name} plan allows up to ${s.plan.students} active students.${bigger}`);
 }
-/** Teachers: Teacher plan 1, Institute 10, Centre 20 (unlimited when paid yearly), trial 20. Counts active teachers. */
+/** Teachers: Teacher plan 1, Institute 10, Centre 20 (unlimited when paid yearly), trial 1. Counts active teachers. */
 export const teacherLimitText = (p: Plan) => p.teachersYearly === null ? `${p.teachers} teachers (unlimited when paid yearly)` : p.teachers === 1 ? '1 teacher' : `${p.teachers} teachers`;
 export async function teacherCount(q: Q) { return (await q('SELECT count(*)::int AS n FROM teacher WHERE active'))[0].n as number; }
 export async function assertTeacherRoom(q: Q, instituteId: number) {

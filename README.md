@@ -339,7 +339,7 @@ When a staff member closes the day (Close the day), the owner gets a summary thr
 Closing the same day again sends an updated summary. The PDF link is signed (`/d/<id>.<signature>`). Listed under Reminders as "Day-end summary".
 
 ## Teachers (phase 1, all plans)
-Teacher limits (active teachers): Teacher plan 1, Institute 10, Centre 20 when paid monthly and unlimited when paid yearly (12+ months), free trial 20. Set in `lib/plan-data.json` (`teachers`, `teachersYearly`); the period comes from the last plan activation (`institute.plan_months`).
+Teacher limits (active teachers): Teacher plan 1, Institute 10, Centre 20 when paid monthly and unlimited when paid yearly (12+ months), free trial 1. Set in `lib/plan-data.json` (`teachers`, `teachersYearly`); the period comes from the last plan activation (`institute.plan_months`).
 Menu: Classroom → Teachers (needs the "See teachers" permission; "Add and edit teachers" to change them; both are in Office admin).
 - **Profiles**: name, subjects, phone, WhatsApp, email, qualifications, and private details (NIC, bank account, notes) that only staff who can edit teachers see.
 - **Classes**: give a teacher classes or course batches from their page, or from the class/batch page. If the times clash with another of their classes on the same day, it is refused with the clash shown; tick "Assign anyway" to keep both.

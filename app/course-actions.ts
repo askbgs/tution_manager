@@ -1,7 +1,8 @@
 'use server';
 import { requireUser } from '@/lib/auth';
 import { tenant, type Q } from '@/lib/db';
-import { done, need, str } from '@/lib/action';
+import { done, need, popupDone, str } from '@/lib/action';
+import type { User } from '@/lib/auth';
 import { assignStudentCode, cleanCode } from '@/lib/codes';
 import { queueReceipt, type ReceiptChannel } from '@/lib/receipt-mail';
 import { baseUrl } from '@/lib/receipt-link';
@@ -14,7 +15,14 @@ const batchUrl = (cid: number, bid: number) => `/courses/${cid}/batch/${bid}`;
 
 export async function saveCourse(f: FormData) {
   const u = await requireUser({ perm: 'classes.edit' }), id = num(f, 'id');
-  await done(id ? `/courses/${id}` : '/courses', () => tenant(u.institute_id, async (q) => {
+  await done(id ? `/courses/${id}` : '/courses', courseJob(u, f, id));
+}
+/** The Edit course popup: errors stay in the popup. */
+export async function saveCoursePopup(f: FormData) {
+  const u = await requireUser({ perm: 'classes.edit' }), id = num(f, 'id');
+  return popupDone(id ? `/courses/${id}` : '/courses', courseJob(u, f, id));
+}
+const courseJob = (u: User, f: FormData, id: number) => () => tenant(u.institute_id, async (q) => {
     const name = need(f, 'name', 'Course name').replace(/\s+/g, ' ').slice(0, 80), months = num(f, 'months');
     if (months < 1 || months > 36) throw new UserError('Course length must be 1 to 36 months');
     const reg = str(f, 'reg_fee') ? cents(str(f, 'reg_fee')) : 0, monthly = cents(str(f, 'monthly'));
@@ -34,11 +42,17 @@ export async function saveCourse(f: FormData) {
       const [c] = await q('INSERT INTO course (institute_id,name,months,reg_fee_cents,monthly_cents,full_cents,description,code) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id', [u.institute_id, ...v, cleanCode(str(f, 'code'))]);
       return { to: `/courses/${c.id}`, msg: 'Course added. Now add its first batch.' };
     } catch (e: any) { throw e?.code === '23505' ? new UserError('A course with this name already exists') : e; }
-  }));
-}
+  });
 export async function saveBatch(f: FormData) {
   const u = await requireUser({ perm: 'classes.edit' }), cid = num(f, 'course_id'), bid = num(f, 'id');
-  await done(bid ? batchUrl(cid, bid) : `/courses/${cid}`, () => tenant(u.institute_id, async (q) => {
+  await done(bid ? batchUrl(cid, bid) : `/courses/${cid}`, batchJob(u, f, cid, bid));
+}
+/** The Add batch popup: errors stay in the popup. */
+export async function saveBatchPopup(f: FormData) {
+  const u = await requireUser({ perm: 'classes.edit' }), cid = num(f, 'course_id'), bid = num(f, 'id');
+  return popupDone(bid ? batchUrl(cid, bid) : `/courses/${cid}`, batchJob(u, f, cid, bid));
+}
+const batchJob = (u: User, f: FormData, cid: number, bid: number) => () => tenant(u.institute_id, async (q) => {
     const [c] = await q('SELECT * FROM course WHERE id=$1', [cid]);
     if (!c) throw new UserError('Course not found');
     const label = need(f, 'name', 'Batch name').replace(/\s+/g, ' ').slice(0, 60), start = str(f, 'starts_on'), seats = str(f, 'seats') ? num(f, 'seats') : null;
@@ -57,8 +71,7 @@ export async function saveBatch(f: FormData) {
       const [b] = await q('INSERT INTO class (institute_id,name,subject,fee_cents,course_id,starts_on,seats) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [u.institute_id, name, c.name, c.monthly_cents, cid, start, seats]);
       return { to: batchUrl(cid, b.id), msg: 'Batch added. Set its class times with Edit times.' };
     } catch (e: any) { throw e?.code === '23505' ? new UserError('A class or batch with this name already exists') : e; }
-  }));
-}
+  });
 async function batch(q: Q, bid: number) {
   const [b] = await q('SELECT c.*, k.months, k.reg_fee_cents, k.monthly_cents, k.full_cents, k.name AS course, k.id AS course_id FROM class c JOIN course k ON k.id=c.course_id WHERE c.id=$1', [bid]);
   if (!b) throw new UserError('Batch not found');
