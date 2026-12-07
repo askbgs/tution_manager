@@ -7,7 +7,8 @@ import { assignStudentCode, cleanCode } from '@/lib/codes';
 import { queueReceipt, type ReceiptChannel } from '@/lib/receipt-mail';
 import { baseUrl } from '@/lib/receipt-link';
 import { cancelFutureBills, createCourseBills, endsOn, monthPlus, monthsPassed, readTerms } from '@/lib/courses';
-import { queue } from '@/lib/reminders';
+import { queue, queueTimetable } from '@/lib/reminders';
+import { parseSlots, summary } from '@/lib/schedule';
 import { cents, isDate, today, UserError } from '@/lib/util';
 
 const num = (f: FormData, k: string) => Number(str(f, k)) || 0;
@@ -79,7 +80,31 @@ async function batch(q: Q, bid: number) {
 }
 export async function enrolCourse(f: FormData) {
   const u = await requireUser({ perm: 'classes.edit' }), bid = num(f, 'class_id'), cid = num(f, 'course_id');
-  await done(batchUrl(cid, bid), () => tenant(u.institute_id, async (q) => {
+  await done(batchUrl(cid, bid), enrolJob(u, f, bid));
+}
+/** The Enrol student popup: errors stay in the popup. */
+export async function enrolCoursePopup(f: FormData) {
+  const u = await requireUser({ perm: 'classes.edit' }), bid = num(f, 'class_id'), cid = num(f, 'course_id');
+  return popupDone(batchUrl(cid, bid), enrolJob(u, f, bid));
+}
+/** The Class times popup on a batch: saves only the times, and tells parents if they changed. */
+export async function saveBatchTimesPopup(f: FormData) {
+  const u = await requireUser({ perm: 'classes.edit' }), bid = num(f, 'class_id'), cid = num(f, 'course_id');
+  return popupDone(batchUrl(cid, bid), () => tenant(u.institute_id, async (q) => {
+    const [b] = await q('SELECT id FROM class WHERE id=$1 AND course_id=$2', [bid, cid]);
+    if (!b) throw new UserError('Batch not found');
+    const sessions = parseSlots(str(f, 'sessions'));
+    const key = "SELECT COALESCE(string_agg(weekday||' '||starts||'-'||ends, ',' ORDER BY weekday, starts),'') AS v FROM class_session WHERE class_id=$1";
+    const before = (await q(key, [bid]))[0].v;
+    await q('DELETE FROM class_session WHERE class_id=$1', [bid]);
+    for (const x of sessions) await q('INSERT INTO class_session (institute_id,class_id,weekday,starts,ends) VALUES ($1,$2,$3,$4,$5)', [u.institute_id, bid, x.weekday, x.starts, x.ends]);
+    await q('UPDATE class SET schedule=$2 WHERE id=$1', [bid, summary(sessions) || null]);
+    if ((await q(key, [bid]))[0].v === before) return 'Class times saved';
+    if (sessions.length && f.get('notify') === 'on') { const n = await queueTimetable(q, bid, before ? 'timechange' : 'timetable'); if (n) return `Class times saved. They will be sent to ${n} parent${n === 1 ? '' : 's'}.`; }
+    return 'Class times saved';
+  }));
+}
+const enrolJob = (u: User, f: FormData, bid: number) => () => tenant(u.institute_id, async (q) => {
     const b = await batch(q, bid), sid = num(f, 'student_id'), day = today();
     if (!sid) throw new UserError('Choose a student');
     if (!b.active || day > b.ends) throw new UserError('This batch has ended. Enrol the student in another batch.');
@@ -110,8 +135,7 @@ export async function enrolCourse(f: FormData) {
         course: { plan: terms.plan, reg: terms.reg, monthly: terms.monthly, full: terms.full, bills: seqs ? seqs.length : b.months, dueDay: due_day } }));
     }
     return `${s.name}${code ? ` (${code})` : ''} enrolled. ${bills} bill${bills === 1 ? '' : 's'} created${sent ? ' and the payment plan will be sent to the parent' : ''}.`;
-  }));
-}
+  });
 export async function dropCourse(f: FormData) {
   const u = await requireUser({ perm: 'classes.edit' }), bid = num(f, 'class_id'), cid = num(f, 'course_id');
   await done(batchUrl(cid, bid), () => tenant(u.institute_id, async (q) => {
@@ -150,13 +174,18 @@ export async function moveCourse(f: FormData) {
 }
 export async function closeBatch(f: FormData) {
   const u = await requireUser({ perm: 'classes.edit' }), bid = num(f, 'class_id'), cid = num(f, 'course_id');
-  await done(batchUrl(cid, bid), () => tenant(u.institute_id, async (q) => {
+  await done(batchUrl(cid, bid), closeJob(u, bid));
+}
+export async function closeBatchPopup(f: FormData) {
+  const u = await requireUser({ perm: 'classes.edit' }), bid = num(f, 'class_id'), cid = num(f, 'course_id');
+  return popupDone(batchUrl(cid, bid), closeJob(u, bid));
+}
+const closeJob = (u: User, bid: number) => () => tenant(u.institute_id, async (q) => {
     await batch(q, bid);
     const r = await q("UPDATE enrolment SET status='completed', ended_on=$2 WHERE class_id=$1 AND status='active' RETURNING student_id", [bid, today()]);
     await q('UPDATE class SET active=false WHERE id=$1', [bid]);
     return `Batch completed. ${r.length} student${r.length === 1 ? '' : 's'} marked as completed.`;
-  }));
-}
+  });
 /** One payment for a course, shared over the student's unpaid course bills, oldest first. One receipt per bill. */
 export async function payCourse(f: FormData) {
   const u = await requireUser({ perm: 'fees.collect' }), bid = num(f, 'class_id'), sid = num(f, 'student_id');

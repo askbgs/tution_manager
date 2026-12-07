@@ -1,19 +1,10 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Icon } from './icons';
 
-/** × button that closes the pop-up it sits in; the pop-up also closes on Escape or a click outside it. */
+/** × button that closes the pop-up it sits in. Esc and clicks outside don't close it, so a half-edited fee isn't lost by accident. */
 export function PopClose({ label }: { label: string }) {
-  const ref = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const d = ref.current?.closest('details');
-    if (!d) return;
-    const out = (e: MouseEvent) => { if (d.open && !d.contains(e.target as Node)) d.open = false; };
-    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && d.open) d.open = false; };
-    document.addEventListener('click', out); document.addEventListener('keydown', esc);
-    return () => { document.removeEventListener('click', out); document.removeEventListener('keydown', esc); };
-  }, []);
-  return <button ref={ref} type="button" className="popclose" aria-label={label} title={label} onClick={(e) => { const d = e.currentTarget.closest('details'); if (d) d.open = false; }}><Icon name="x" /></button>;
+  return <button type="button" className="popclose" aria-label={label} title={label} onClick={(e) => { const d = e.currentTarget.closest('details'); if (d) d.open = false; }}><Icon name="x" /></button>;
 }
 /** Amount box on the Fees page: a full-payment course fee must be paid in full; other fees can be paid in part, with a "half" shortcut. */
 export function PayAmount({ balance, full, due, today, l }: { balance: number; full: boolean; due: string; today: string; l: { amount: string; half: string; whole: string; fullOnly: string; nextDue: string } }) {

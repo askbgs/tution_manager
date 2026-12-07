@@ -15,7 +15,8 @@ export function ModalButton({ label, icon, title, sub, openParam, variant, child
   }, [openParam, sp, path, router]);
   return <>
     <button type="button" className={`btn${variant ? ` ${variant}` : ''}`} onClick={open}>{icon}{label}</button>
-    <dialog ref={ref} className="dlg" aria-labelledby={tid} onClick={(e) => { if (e.target === ref.current) ref.current?.close(); }}>
+    {/* Closes only with × or Cancel: Esc and clicks outside are ignored, so a half-filled form is never lost by accident. */}
+    <dialog ref={ref} className="dlg" aria-labelledby={tid} onCancel={(e) => e.preventDefault()}>
       <div className="dlg-head"><div><h2 id={tid}>{title}</h2>{sub && <p className="muted">{sub}</p>}</div>
         <button type="button" className="iconbtn" aria-label="Close" onClick={() => ref.current?.close()}><Icon name="x" /></button></div>
       <Fragment key={round}>{children}</Fragment>

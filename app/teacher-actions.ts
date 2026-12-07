@@ -1,7 +1,7 @@
 'use server';
-import { hashPassword, mayClass, requireUser } from '@/lib/auth';
+import { hashPassword, mayClass, requireUser, type User } from '@/lib/auth';
 import { tenant, type Q } from '@/lib/db';
-import { done, need, str } from '@/lib/action';
+import { done, need, popupDone, str } from '@/lib/action';
 import { assertStaffRoom, assertTeacherRoom } from '@/lib/plans';
 import { TEMPLATES } from '@/lib/permissions';
 import { queue } from '@/lib/reminders';
@@ -49,7 +49,15 @@ async function clashes(q: Q, teacherId: number, classId: number) {
 }
 export async function assignClass(f: FormData) {
   const u = await requireUser({ perm: 'teachers.edit' }), tid = num(f, 'teacher_id'), back = str(f, 'back').startsWith('/') ? str(f, 'back') : `/teachers/${tid}`;
-  await done(back, () => tenant(u.institute_id, async (q) => {
+  await done(back, assignJob(u, f, tid));
+}
+/** The Add teacher popup: a clash warning stays in the popup so "Assign anyway" can be ticked. */
+export async function assignClassPopup(f: FormData) {
+  const u = await requireUser({ perm: 'teachers.edit' }), tid = num(f, 'teacher_id'), back = str(f, 'back').startsWith('/') ? str(f, 'back') : `/teachers/${tid}`;
+  if (!tid) return { error: 'Choose a teacher' };
+  return popupDone(back, assignJob(u, f, tid));
+}
+const assignJob = (u: User, f: FormData, tid: number) => () => tenant(u.institute_id, async (q) => {
     const cid = num(f, 'class_id');
     if (!cid) throw new UserError('Choose a class');
     const [t] = await q('SELECT name FROM teacher WHERE id=$1 AND active', [tid]);
@@ -61,8 +69,7 @@ export async function assignClass(f: FormData) {
       throw new UserError(`${t.name} already has ${x[0].name} on ${DAYS.en[x[0].weekday - 1]} ${span(x[0])}, at the same time as ${c.name}. Tick "Assign anyway" to keep both.`);
     await q('INSERT INTO class_teacher (institute_id, class_id, teacher_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [u.institute_id, cid, tid]);
     return `${c.name} given to ${t.name}${x.length ? ' (times overlap)' : ''}`;
-  }));
-}
+  });
 export async function unassignClass(f: FormData) {
   const u = await requireUser({ perm: 'teachers.edit' }), tid = num(f, 'teacher_id'), back = str(f, 'back').startsWith('/') ? str(f, 'back') : `/teachers/${tid}`;
   await done(back, async () => {
