@@ -13,6 +13,7 @@ import { clearFailures, mustWait, recordFailure, unlockUser, unlockUserFor } fro
 import { can, checkPassword, currentUser, endOtherSessions, hashPassword, mayClass, requireUser, startSession } from '@/lib/auth';
 import { beginChallenge } from './mfa-actions';
 import { checkActivationCode, sendActivationCode } from '@/lib/activation';
+import { finishReset, sendResetCode } from '@/lib/password-reset';
 import { instituteName, localPhone, mobile, personName, signupEmail } from '@/lib/validate';
 import { assertActive, done, errorText, need, str } from '@/lib/action';
 import { getSettings } from '@/lib/settings';
@@ -528,6 +529,33 @@ export async function deleteInvoice(f: FormData) {
 }
 
 const toldText = (w: ReceiptChannel[]) => w.length ? `. The receipt will be sent to the parent by ${w.map((x) => (x === 'sms' ? 'SMS' : x === 'whatsapp' ? 'WhatsApp' : 'email')).join(' and ')}.` : '';
+
+const resets = new Map<string, number[]>();
+/** Forgot password, step 1: send a 6-digit code. The reply is the same whether or not the email has an account. */
+export async function requestReset(f: FormData) {
+  const mail = str(f, 'email').toLowerCase().slice(0, 200), ip = await clientIp();
+  const page = str(f, 'from') === 'reset' ? '/forgot/reset' : '/forgot';   // "Send a new code" stays on the code page
+  const back = (k: string, m: string) => redirect(`${page}?email=${encodeURIComponent(mail)}&${k}=${encodeURIComponent(m)}`);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(mail)) back('err', 'Enter the email you sign in with');
+  const recent = (resets.get(ip) ?? []).filter((t) => t > Date.now() - 3600e3);
+  if (recent.length >= 10) back('err', 'Too many requests from this network. Please try again in an hour.');
+  resets.set(ip, [...recent, Date.now()]);
+  try { await system((q) => sendResetCode(q, mail)); }
+  catch (e) { unstable_rethrow(e); back('err', errorText(e)); }
+  redirect(`/forgot/reset?email=${encodeURIComponent(mail)}&ok=${encodeURIComponent('If an account uses this email, we sent it a 6-digit code. It works for 15 minutes.')}`);
+}
+/** Forgot password, step 2: the code and a new password. Signs out every device; then the user signs in again. */
+export async function resetPassword(f: FormData) {
+  const mail = str(f, 'email').toLowerCase().slice(0, 200), pw = String(f.get('password') ?? '');
+  const back = (m: string) => redirect(`/forgot/reset?email=${encodeURIComponent(mail)}&err=${encodeURIComponent(m)}`);
+  if (pw.length < 8) back('The password needs at least 8 characters');
+  if (pw !== String(f.get('password2') ?? '')) back('The two passwords do not match');
+  let msg: string | null = null;
+  try { msg = await system((q) => finishReset(q, mail, str(f, 'code'), pw)); }
+  catch (e) { unstable_rethrow(e); back(errorText(e)); }
+  if (msg) back(msg);
+  redirect('/login?ok=' + encodeURIComponent('Password changed. Sign in with your new password.'));
+}
 
 /** Unlock link from the lock email: set a new password, clear the lock, sign out other devices, sign in. */
 export async function unlockAccount(f: FormData) {

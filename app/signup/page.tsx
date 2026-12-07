@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PasswordInput } from '../password-input';
 import { Submit } from '../submit';
 import { getT } from '@/lib/i18n';
 import { DISTRICTS } from '@/lib/util';
@@ -26,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <Field label={t('Mobile number')}><input name="mobile" type="tel" required inputMode="tel" autoComplete="tel" placeholder="077 123 4567" pattern="[0-9 +()-]{9,16}" title={t('A Sri Lankan mobile number, e.g. 077 123 4567')} defaultValue={d.mobile ?? ''} /></Field>
       </div>
       <p className="hint small">{t('We will send an activation code to this email and mobile number.')}</p>
-      <Field label={t('Password')}><input name="password" type="password" minLength={8} required autoComplete="new-password" placeholder="8+ characters" /></Field>
+      <Field label={t('Password')}><PasswordInput name="password" minLength={8} required autoComplete="new-password" placeholder="8+ characters" show={t('Show password')} hide={t('Hide password')} /></Field>
       <Submit label={t('Create account')} busy={t('Creating your account…')} /></form>}
     <p className="switch">{t('Already have an account?')} <Link href="/login">{t('Sign in')}</Link></p></AuthShell>;
 }

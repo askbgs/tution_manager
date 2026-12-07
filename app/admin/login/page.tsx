@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { PasswordInput } from '../../password-input';
 import { Submit } from '../../submit';
 import { currentAdmin } from '@/lib/admin-auth';
 import { adminLogin } from '../actions';
@@ -10,6 +11,6 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     <Notice sp={await searchParams} />
     <form action={adminLogin} className="card aform">
       <Field label="Email"><input name="email" type="email" autoComplete="username" required /></Field>
-      <Field label="Password"><input name="password" type="password" autoComplete="current-password" required /></Field>
+      <Field label="Password"><PasswordInput name="password" autoComplete="current-password" required show="Show password" hide="Hide password" /></Field>
       <Submit label="Sign in" busy="Signing in…" /></form></div></main>;
 }

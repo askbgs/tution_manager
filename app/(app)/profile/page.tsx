@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { PasswordInput } from '../../password-input';
 import { requireUser } from '@/lib/auth';
 import { system } from '@/lib/db';
 import { maskPhone } from '@/lib/activation';
@@ -21,9 +22,9 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <Field label={t('Email')} hint={t('Ask the owner to change your sign-in email')}><input value={u.email} disabled /></Field></div>
       <div className="savebar inline"><button>{t('Save changes')}</button></div></fieldset></form>
     <form action={changePassword} className="sform"><fieldset className="card"><legend><span className="lico"><Icon name="key" /></span><span><b>{t('Change password')}</b><small>{t('At least 8 characters')}</small></span></legend>
-      <div className="fgrid"><Field label={t('Current password')}><input name="current" type="password" required autoComplete="current-password" /></Field>
-        <Field label={t('New password')}><input name="password" type="password" minLength={8} required autoComplete="new-password" /></Field>
-        <Field label={t('Confirm new password')}><input name="confirm" type="password" minLength={8} required autoComplete="new-password" /></Field></div>
+      <div className="fgrid"><Field label={t('Current password')}><PasswordInput name="current" required autoComplete="current-password" show={t('Show password')} hide={t('Hide password')} /></Field>
+        <Field label={t('New password')}><PasswordInput name="password" minLength={8} required autoComplete="new-password" show={t('Show password')} hide={t('Hide password')} /></Field>
+        <Field label={t('Confirm new password')}><PasswordInput name="confirm" minLength={8} required autoComplete="new-password" show={t('Show password')} hide={t('Hide password')} /></Field></div>
       <div className="savebar inline"><button>{t('Change password')}</button></div></fieldset></form>
     <section className="card twostep" id="two-step"><div className="card-head"><span className="lico"><Icon name="shield" /></span><div><h2>{t('Two-step sign-in')}</h2>
       <small className="muted">{t('After your password, you also enter a code from your phone. Someone who learns your password still cannot sign in.')}</small></div>

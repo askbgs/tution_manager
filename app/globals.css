@@ -907,3 +907,8 @@ textarea.code{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;min-he
 .todaylist .who{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 200px}.todaylist .who>span{display:flex;flex-direction:column;min-width:0}.todaylist .who small{color:var(--muted);font-size:12.5px}
 .note.warn{background:#fffbeb;color:#92400e;border-color:#fde68a}@media (prefers-color-scheme:dark){.note.warn{background:#3a2a05;color:#fcd34d;border-color:#78350f}}
 .planlimit{display:flex;gap:10px;align-items:flex-start}.planlimit svg{width:18px;height:18px;flex:none;margin-top:1px}.planlimit a{color:inherit;font-weight:700}
+/* Password box with a show/hide eye */
+.pwbox{position:relative;display:block}.pwbox input{width:100%;padding-right:48px !important}
+.aform .pweye,.pweye{position:absolute;right:6px;top:50%;transform:translateY(-50%);margin:0;padding:8px;width:38px;height:38px;display:grid;place-items:center;border-radius:10px;background:none !important;box-shadow:none !important;border:0;color:var(--muted);cursor:pointer}
+.pweye:hover{color:var(--ink);background:color-mix(in srgb,var(--ink) 6%,transparent) !important}.pweye svg{width:19px;height:19px}
+.forgot-row{display:flex;justify-content:flex-end;margin-top:-8px}.forgot-row a{font-size:13.5px;font-weight:600}

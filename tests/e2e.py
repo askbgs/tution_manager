@@ -40,7 +40,7 @@ with sync_playwright() as p:
     def signup(inst, mail, act=True, ip=None):
         pg = br.new_context(viewport={'width': 1280, 'height': 860}, extra_http_headers={'x-forwarded-for': ip} if ip else None).new_page()
         pg.goto(B + '/signup'); pg.fill('[name=institute]', inst); pg.fill('[name=name]', 'Owner'); pg.fill('[name=email]', mail); pg.fill('[name=mobile]', '077 123 4567'); pg.fill('[name=password]', 'secret-pass-1')
-        pg.click('main form button'); pg.wait_for_url('**/activate**')
+        pg.click('main form button:not(.pweye)'); pg.wait_for_url('**/activate**')
         if act: activate(pg, mail)
         return pg
     def slow_click_shows_progress(path, fill, button_text, busy_text):
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     def try_signup(inst='Trinco Science Academy', mail='a@test.lk', mob='077 123 4567', name='Owner'):
         v.goto(B + '/signup'); v.fill('[name=institute]', inst); v.fill('[name=name]', name); v.fill('[name=email]', mail); v.fill('[name=mobile]', mob); v.fill('[name=password]', 'secret-pass-1')
         v.evaluate("document.querySelectorAll('form [minlength],form [pattern]').forEach(e => { e.removeAttribute('minlength'); e.removeAttribute('pattern') })")
-        v.click('main form button'); v.wait_for_selector('.note.err'); return v.inner_text('.note.err')
+        v.click('main form button:not(.pweye)'); v.wait_for_selector('.note.err'); return v.inner_text('.note.err')
     check('at least 3 characters' in try_signup(inst='X'), 'institute name too short is refused')
     check('not a website address' in try_signup(inst='Best Classes www.spam.com'), 'institute name with a website is refused')
     check('must contain letters' in try_signup(inst='12345'), 'institute name without letters is refused')
@@ -103,9 +103,9 @@ with sync_playwright() as p:
     check('Your account is active' in a.inner_text('.note'), 'the right code activates the account')
     a.goto(B + '/activate'); check(a.url.rstrip('/') == B, 'activation page is skipped once active')
     dup = br.new_page(); dup.goto(B + '/signup'); dup.fill('[name=institute]', 'Another Academy'); dup.fill('[name=name]', 'Xavier'); dup.fill('[name=email]', 'A@Test.lk'); dup.fill('[name=mobile]', '0771234567'); dup.fill('[name=password]', 'secret-pass-1')
-    dup.click('main form button'); dup.wait_for_selector('.note.err'); check('already registered' in dup.inner_text('.note.err'), 'an email can only register once')
+    dup.click('main form button:not(.pweye)'); dup.wait_for_selector('.note.err'); check('already registered' in dup.inner_text('.note.err'), 'an email can only register once')
     dup.goto(B + '/signup'); dup.fill('[name=institute]', 'trinco  science academy'); dup.fill('[name=name]', 'Xavier'); dup.fill('[name=email]', 'z@test.lk'); dup.fill('[name=mobile]', '0771234567'); dup.fill('[name=password]', 'secret-pass-1')
-    dup.click('main form button'); dup.wait_for_selector('.note.err'); check('already registered in Trincomalee' in dup.inner_text('.note.err'), 'the same institute name in the same district is refused'); dup.close()
+    dup.click('main form button:not(.pweye)'); dup.wait_for_selector('.note.err'); check('already registered in Trincomalee' in dup.inner_text('.note.err'), 'the same institute name in the same district is refused'); dup.close()
     check('Trinco Science Academy' in a.inner_text('.shell'), 'sign up and sign in')
     check('14 days left' in a.inner_text('.planbar'), 'new sign-up gets a 14-day trial')
 
@@ -307,8 +307,8 @@ with sync_playwright() as p:
     a.fill('[name=current]', 'secret-pass-1'); a.fill('[name=password]', 'new-secret-2'); a.fill('[name=confirm]', 'new-secret-2')
     check(submit(a, a.get_by_role('button', name='Change password')) == 'Password changed', 'password changed'); shot(a, 'profile')
     a.get_by_role('button', name='Account: Gowry Owner').click(); a.get_by_role('menuitem', name='Sign out').click(); a.wait_for_url('**/login')
-    a.fill('[name=email]', 'a@test.lk'); a.fill('[name=password]', 'secret-pass-1'); a.click('main form button'); a.wait_for_selector('.note.err')
-    a.fill('[name=email]', 'a@test.lk'); a.fill('[name=password]', 'new-secret-2'); a.click('main form button'); a.wait_for_url(B + '/')
+    a.fill('[name=email]', 'a@test.lk'); a.fill('[name=password]', 'secret-pass-1'); a.click('main form button:not(.pweye)'); a.wait_for_selector('.note.err')
+    a.fill('[name=email]', 'a@test.lk'); a.fill('[name=password]', 'new-secret-2'); a.click('main form button:not(.pweye)'); a.wait_for_url(B + '/')
     check(True, 'sign out from menu, old password refused, new password works')
     # Plans: trial limits, plan ending, activation
     a.goto(B + '/billing'); txt = a.inner_text('main')
@@ -340,7 +340,7 @@ with sync_playwright() as p:
     check(pr.returncode != 0 and 'permission denied' in pr.stderr, "the app's database role cannot change plan dates")
     for i in range(6):
         ctx = br.new_context(extra_http_headers={'X-Forwarded-For': f'1.1.1.{i}, 10.0.0.5'}); lg = ctx.new_page(); lg.goto(B + '/login')
-        lg.fill('[name=email]', 'b@test.lk'); lg.fill('[name=password]', 'wrong-pass-9'); lg.click('main form button'); lg.wait_for_selector('.note.err'); last = lg.inner_text('.note.err'); ctx.close()
+        lg.fill('[name=email]', 'b@test.lk'); lg.fill('[name=password]', 'wrong-pass-9'); lg.click('main form button:not(.pweye)'); lg.wait_for_selector('.note.err'); last = lg.inner_text('.note.err'); ctx.close()
     check('Too many attempts' in last and 'Wait' in last, f'faked forwarding addresses do not bypass the login limit: {last}')
     # ---- Wrong-password protection: alert at 3, wait 30 s / 5 min, lock at 10 with an emailed unlock link ----
     def db(sql): return subprocess.run(['psql', os.environ['DATABASE_URL'], '-tA', '-v', 'ON_ERROR_STOP=1', '-c', sql], capture_output=True, text=True).stdout.strip()
@@ -353,7 +353,7 @@ with sync_playwright() as p:
         return out
     def try_login(pw, mail='b@test.lk'):
         lg = br.new_context().new_page(); lg.goto(B + '/login'); lg.fill('[name=email]', mail); lg.fill('[name=password]', pw)
-        with lg.expect_navigation(): lg.click('main form button')
+        with lg.expect_navigation(): lg.click('main form button:not(.pweye)')
         lg.wait_for_load_state('networkidle'); r = lg.inner_text('.note') if lg.locator('.note').count() else ''; url = lg.url; lg.context.close(); return r, url
     check(db("SELECT count(*) FROM login_failure WHERE email='b@test.lk'") == '3', 'wrong tries are kept in the database (refused tries are not counted)')
     sm = sec_msgs(); em = [m for m in sm if m['channel'] == 'email']; wa = [m for m in sm if m['channel'] == 'whatsapp']
@@ -373,16 +373,16 @@ with sync_playwright() as p:
     unlock = re.search(r'https?://\S+/unlock/\S+', em['body']).group(0)
     ul = br.new_context().new_page(); ul.goto(unlock); check('b@test.lk' in ul.inner_text('main'), 'the unlock link opens a set-password page')
     ul.fill('[name=password]', 'new-secret-22'); ul.fill('[name=password2]', 'new-secret-23')
-    with ul.expect_navigation(): ul.click('main form button')
+    with ul.expect_navigation(): ul.click('main form button:not(.pweye)')
     check('do not match' in ul.inner_text('.note.err'), 'the two new passwords must match')
     ul.fill('[name=password]', 'new-secret-22'); ul.fill('[name=password2]', 'new-secret-22')
-    with ul.expect_navigation(): ul.click('main form button')
+    with ul.expect_navigation(): ul.click('main form button:not(.pweye)')
     check('Account unlocked' in ul.inner_text('.note'), 'unlock and set a new password')
     ul.goto(unlock); check('expired or was already used' in ul.inner_text('main'), 'the unlock link works only once'); ul.context.close()
     check(db("SELECT count(*) FROM login_failure WHERE email='b@test.lk'") == '0' and db("SELECT locked_until IS NULL FROM app_user WHERE email='b@test.lk'") == 't', 'unlocking clears the lock and the wrong tries')
     r, url = try_login('secret-pass-1'); check('Wrong email or password' in r and '2 more tries' in r, f'the old password no longer works: {r}')
     bp.goto(B + '/login'); bp.fill('[name=email]', 'b@test.lk'); bp.fill('[name=password]', 'new-secret-22')
-    with bp.expect_navigation(): bp.click('main form button')
+    with bp.expect_navigation(): bp.click('main form button:not(.pweye)')
     bp.wait_for_load_state('networkidle'); check(bp.url.split('?')[0].rstrip('/') == B and db("SELECT count(*) FROM login_failure WHERE email='b@test.lk'") == '0', 'the new password signs in and clears the wrong tries')
     tp = signup('Third Institute', 'c@test.lk', act=False)
     tp.locator('.fixcontact summary').click(); tp.fill('.fixcontact [name=mobile]', '075 987 6543')
@@ -397,7 +397,7 @@ with sync_playwright() as p:
     tp.wait_for_selector('.note.err')
     check('Too many wrong codes' in tp.inner_text('.note.err'), 'after 5 wrong codes even the right code needs a new one')
     sp = br.new_page(); sp.goto(B + '/signup'); sp.fill('[name=institute]', 'Fourth Academy'); sp.fill('[name=name]', 'Xavier'); sp.fill('[name=email]', 'd@test.lk'); sp.fill('[name=mobile]', '0771234567'); sp.fill('[name=password]', 'secret-pass-1')
-    sp.click('main button'); sp.wait_for_selector('.note.err'); check('Too many new accounts' in sp.inner_text('.note.err'), 'repeated free-trial sign-ups are limited'); sp.close()
+    sp.click('main button:not(.pweye)'); sp.wait_for_selector('.note.err'); check('Too many new accounts' in sp.inner_text('.note.err'), 'repeated free-trial sign-ups are limited'); sp.close()
     bp.goto(B + '/billing'); check('Active until' in bp.inner_text('.planhero') and 'Teacher' in bp.inner_text('.planhero'), 'billing shows the paid plan')
     a.goto(B + '/'); shot(a, 'dashboard', False); check('3,500.50' in a.inner_text('main'), 'dashboard totals')
     a.goto(B + '/reports'); check('3,500.50' in a.inner_text('main'), 'reports'); shot(a, 'reports')
@@ -417,16 +417,16 @@ with sync_playwright() as p:
     r = boot(ADMIN_EMAIL='boot@platform.lk', ADMIN_PASSWORD='boot-pass-123'); check('unchanged' in r.stdout, 'restart with the same password changes nothing')
     r = boot(ADMIN_EMAIL='boot@platform.lk', ADMIN_PASSWORD='short'); check(r.returncode == 0 and 'at least 10 characters' in r.stderr and 'Database ready' in r.stdout, 'a too-short password is refused without stopping start-up')
     r = boot(ADMIN_EMAIL='boot@platform.lk', ADMIN_PASSWORD='boot-pass-456'); check('Admin account updated' in r.stdout, 'a new ADMIN_PASSWORD resets the admin password')
-    bt = br.new_page(); bt.goto(B + '/admin/login'); bt.fill('[name=email]', 'boot@platform.lk'); bt.fill('[name=password]', 'boot-pass-123'); bt.click('main form button'); bt.wait_for_selector('.note.err')
-    bt.fill('[name=email]', 'boot@platform.lk'); bt.fill('[name=password]', 'boot-pass-456'); bt.click('main form button'); bt.wait_for_url(B + '/admin')
+    bt = br.new_page(); bt.goto(B + '/admin/login'); bt.fill('[name=email]', 'boot@platform.lk'); bt.fill('[name=password]', 'boot-pass-123'); bt.click('main form button:not(.pweye)'); bt.wait_for_selector('.note.err')
+    bt.fill('[name=email]', 'boot@platform.lk'); bt.fill('[name=password]', 'boot-pass-456'); bt.click('main form button:not(.pweye)'); bt.wait_for_url(B + '/admin')
     check('Boot Admin' in bt.inner_text('.abar'), 'old password refused, new one signs in'); bt.close()
     out = subprocess.run(['node', 'scripts/admin.mjs', 'create', 'admin@platform.lk', 'Platform Admin'], capture_output=True, text=True, cwd=ROOT, env={**os.environ, 'ADMIN_PASSWORD': 'admin-pass-123'}).stdout
     check('ready' in out, 'admin account created with the script')
     ad = br.new_context(viewport={'width': 1280, 'height': 860}).new_page()
     ad.goto(B + '/admin/clients'); check('/admin/login' in ad.url, 'admin area needs an admin login')
     a.goto(B + '/admin'); check('/admin/login' in a.url, 'a client login cannot open the admin area')
-    ad.fill('[name=email]', 'admin@platform.lk'); ad.fill('[name=password]', 'wrong-pass-000'); ad.click('main form button'); ad.wait_for_selector('.note.err')
-    ad.fill('[name=email]', 'admin@platform.lk'); ad.fill('[name=password]', 'admin-pass-123'); ad.click('main form button'); ad.wait_for_url(B + '/admin')
+    ad.fill('[name=email]', 'admin@platform.lk'); ad.fill('[name=password]', 'wrong-pass-000'); ad.click('main form button:not(.pweye)'); ad.wait_for_selector('.note.err')
+    ad.fill('[name=email]', 'admin@platform.lk'); ad.fill('[name=password]', 'admin-pass-123'); ad.click('main form button:not(.pweye)'); ad.wait_for_url(B + '/admin')
     ad.goto(B + '/students'); check('/login' in ad.url and '/admin' not in ad.url, 'an admin login cannot open a client app')
     ad.goto(B + '/admin'); k = ad.inner_text('.kpis')
     check('Clients\n3' in k and 'LKR 2,500.00' in k and 'Plan requests\n1' in k, 'dashboard counts clients, revenue and requests'); shot(ad, 'admin-dashboard', False)
@@ -448,7 +448,7 @@ with sync_playwright() as p:
     ad.goto(B + '/admin'); check('Ghost Academy' in ad.inner_text('main') and 'Client deleted' in ad.inner_text('main'), 'the deletion is in the admin log')
     ad.goto(B + '/admin/clients?f=all'); ad.locator('.prow', has_text='Third Institute').click(); ad.wait_for_selector('.hero')
     check(ad.locator('.delclient').count() == 0, 'activated clients have no delete option')
-    lp = br.new_context().new_page(); lp.goto(B + '/login'); lp.fill('[name=email]', 'ghost@test.lk'); lp.fill('[name=password]', 'secret-pass-1'); lp.click('main form button'); lp.wait_for_selector('.note.err')
+    lp = br.new_context().new_page(); lp.goto(B + '/login'); lp.fill('[name=email]', 'ghost@test.lk'); lp.fill('[name=password]', 'secret-pass-1'); lp.click('main form button:not(.pweye)'); lp.wait_for_selector('.note.err')
     check('/login' in lp.url, 'the deleted owner cannot sign in'); lp.context.close()
     ad.goto(B + '/admin/clients?f=requested'); check(ad.locator('.prow').count() == 1 and 'Trinco Science Academy' in ad.inner_text('.plist'), 'client filter: plan requests')
     # Payment instructions: a numbered list, in the owner's language
@@ -488,7 +488,7 @@ with sync_playwright() as p:
     def staff_login(mail, pw='staff-pass-1'):
         pg = br.new_context(viewport={'width': 1280, 'height': 860}).new_page()
         pg.goto(B + '/login'); pg.fill('[name=email]', mail); pg.fill('[name=password]', pw)
-        with pg.expect_navigation(): pg.click('main form button')
+        with pg.expect_navigation(): pg.click('main form button:not(.pweye)')
         pg.wait_for_load_state('networkidle'); return pg
     menu = lambda pg: [x.strip() for x in pg.locator('.side nav a').all_inner_texts()]
     was_lang = [c['value'] for c in a.context.cookies() if c['name'] == 'lang']
@@ -945,7 +945,7 @@ with sync_playwright() as p:
     submit(ad, ad.get_by_role('button', name='Resume account')); bp.goto(B + '/students'); check(bp.url.split('?')[0].endswith('/students'), 'resumed client can work again')
     ad.on('dialog', lambda d: d.accept()); ad.locator('.roster li', has_text='b@test.lk').get_by_role('button', name='Reset password').click(); ad.wait_for_selector('.temppw code')
     temp = ad.inner_text('.temppw code').strip(); lc = br.new_context(extra_http_headers={'X-Forwarded-For': 'x, 8.8.8.8'}).new_page(); lc.goto(B + '/login')
-    lc.fill('[name=email]', 'b@test.lk'); lc.fill('[name=password]', temp); lc.click('main form button'); lc.wait_for_url(B + '/')
+    lc.fill('[name=email]', 'b@test.lk'); lc.fill('[name=password]', temp); lc.click('main form button:not(.pweye)'); lc.wait_for_url(B + '/')
     check(len(temp) >= 10, 'password reset gives a temporary password that works'); lc.context.close()
     ad.fill('[name=note]', 'Pays on the 5th'); check(submit(ad, ad.get_by_role('button', name='Save note')) == 'Note saved', 'private note saved')
     ad.goto(B + '/admin/automation'); check('Automate Workflow is connected' in ad.inner_text('.conn'), 'automation page shows the n8n connection')
@@ -956,9 +956,9 @@ with sync_playwright() as p:
     a.goto(B + '/'); check('Maintenance on Sunday' in a.inner_text('.announce'), 'announcement appears in every client app')
     sg = br.new_context(extra_http_headers={'X-Forwarded-For': 'x, 7.7.7.7'}).new_page(); sg.goto(B + '/signup')
     sg.fill('[name=institute]', 'Invited Academy'); sg.fill('[name=name]', 'Inv'); sg.fill('[name=email]', 'inv@test.lk'); sg.fill('[name=mobile]', '0771112222'); sg.fill('[name=password]', 'secret-pass-1'); sg.fill('[name=invite]', 'WRONG')
-    sg.click('main form button'); sg.wait_for_selector('.note.err'); check('invite code' in sg.inner_text('.note.err'), 'invite-only sign-up refuses a wrong code')
+    sg.click('main form button:not(.pweye)'); sg.wait_for_selector('.note.err'); check('invite code' in sg.inner_text('.note.err'), 'invite-only sign-up refuses a wrong code')
     sg.fill('[name=institute]', 'Invited Academy'); sg.fill('[name=name]', 'Inv'); sg.fill('[name=email]', 'inv@test.lk'); sg.fill('[name=mobile]', '0771112222'); sg.fill('[name=password]', 'secret-pass-1'); sg.fill('[name=invite]', 'pilot2027')
-    sg.click('main form button'); activate(sg, 'inv@test.lk'); check('21 days left' in sg.inner_text('.planbar:not(.announce)'), 'invite code works and the trial length setting applies'); sg.context.close()
+    sg.click('main form button:not(.pweye)'); activate(sg, 'inv@test.lk'); check('21 days left' in sg.inner_text('.planbar:not(.announce)'), 'invite code works and the trial length setting applies'); sg.context.close()
     ad.goto(B + '/admin/settings'); ad.fill('form:has-text("Add admin") [name=name]', 'Helper Admin'); ad.fill('form:has-text("Add admin") [name=email]', 'helper@platform.lk'); ad.fill('form:has-text("Add admin") [name=password]', 'helper-pass-123')
     check(submit(ad, ad.get_by_role('button', name='Add admin')) == 'Admin added', 'admin can add another admin')
     check(submit(ad, ad.locator('.roster li', has_text='helper@platform.lk').get_by_role('button', name='Disable')) == 'Saved', 'admin can disable another admin')
@@ -1014,7 +1014,7 @@ with sync_playwright() as p:
         return '%06d' % ((struct.unpack('>I', h[o:o + 4])[0] & 0x7fffffff) % 1000000)
     def sign_in(pg, mail='c@test.lk', pw='secret-pass-1'):
         pg.goto(B + '/login'); pg.fill('[name=email]', mail); pg.fill('[name=password]', pw)
-        with pg.expect_navigation(): pg.click('main form button')
+        with pg.expect_navigation(): pg.click('main form button:not(.pweye)')
         pg.wait_for_load_state('networkidle')
     def code_in(pg, code, field='code'):
         pg.fill(f'[name={field}]', code)
@@ -1080,6 +1080,34 @@ with sync_playwright() as p:
         ad.goto(B + path); wide = ad.evaluate(OVERFLOW); check(not wide, f'admin page fits a phone: {path} {wide}')
     ad.goto(B + '/admin'); shot(ad, 'm-admin', False)
     ad.locator('.aright button').click(); ad.wait_for_url('**/admin/login'); check(True, 'admin signs out')
+    # ---- Show/hide password and forgot password (6-digit code by email) ----
+    fp = br.new_page(viewport={'width': 1280, 'height': 860}); fp.goto(B + '/login'); fp.fill('[name=password]', 'peek-123')
+    fp.locator('.pweye').click(); check(fp.get_attribute('[name=password]', 'type') == 'text', 'the eye shows the password')
+    fp.locator('.pweye').click(); check(fp.get_attribute('[name=password]', 'type') == 'password', 'pressing it again hides the password')
+    fp.get_by_role('link', name='Forgot password?').click(); fp.wait_for_url('**/forgot')
+    def reset_mails(mail): return [h for h in HOOK if h.get('kind') == 'password_reset' and h.get('email') == mail]
+    fp.fill('[name=email]', 'nobody@test.lk'); fp.click('main form button:not(.pweye)'); fp.wait_for_url('**/forgot/reset**')
+    check('If an account uses this email' in fp.inner_text('.note') and not reset_mails('nobody@test.lk'), 'an unknown email gets the same answer and no code')
+    fp.goto(B + '/forgot'); fp.fill('[name=email]', 'A@Test.lk'); fp.click('main form button:not(.pweye)'); fp.wait_for_url('**/forgot/reset**')
+    import time
+    for _ in range(50):
+        if reset_mails('a@test.lk'): break
+        time.sleep(0.1)
+    rm = reset_mails('a@test.lk'); check(len(rm) == 1 and 'password reset code' in rm[0]['subject'] and 'sms' in rm[0]['channels'], f'the owner gets a reset code by email and SMS: {rm[-1:] }')
+    rcode = re.search(r'\b(\d{6})\b', rm[0]['text']).group(1)
+    fp.locator('.resend button').click(); fp.wait_for_url('**/forgot/reset?*err=*'); check('wait' in fp.inner_text('.note.err'), 'a new code needs a short wait, and the page stays on the code form')
+    fp.fill('[name=code]', '000000' if rcode != '000000' else '111111'); fp.fill('[name=password]', 'reset-pass-9'); fp.fill('[name=password2]', 'reset-pass-9'); fp.click('main form button:not(.pweye)')
+    fp.wait_for_selector('.note.err >> text=tries left'); check('not right. 4 tries left' in fp.inner_text('.note.err'), f'a wrong code is counted: {fp.inner_text(".note")}')
+    fp.fill('[name=code]', rcode); fp.fill('[name=password]', 'reset-pass-9'); fp.fill('[name=password2]', 'reset-pass-8'); fp.click('main form button:not(.pweye)')
+    fp.wait_for_selector('.note.err >> text=do not match'); check(True, 'the two new passwords must match')
+    fp.fill('[name=code]', rcode); fp.fill('[name=password]', 'reset-pass-9'); fp.fill('[name=password2]', 'reset-pass-9'); fp.wait_for_timeout(300); shot(fp, 'forgot-reset', False)
+    fp.click('main form button:not(.pweye)'); fp.wait_for_url('**/login?ok=*'); check('Password changed' in fp.inner_text('.note'), 'the right code sets the new password')
+    a.goto(B + '/students'); check('/login' in a.url, 'a reset signs the account out on other devices')
+    fp.goto(B + '/forgot/reset?email=a%40test.lk'); fp.fill('[name=code]', rcode); fp.fill('[name=password]', 'reset-pass-7'); fp.fill('[name=password2]', 'reset-pass-7'); fp.click('main form button:not(.pweye)')
+    fp.wait_for_selector('.note.err >> text=not right'); check(True, 'a used code cannot be used again')
+    fp.goto(B + '/login'); fp.fill('[name=email]', 'a@test.lk'); fp.fill('[name=password]', 'reset-pass-9'); fp.click('main form button:not(.pweye)'); fp.wait_for_load_state('networkidle')
+    check(fp.url.split('?')[0].rstrip('/') == B or '/login/verify' in fp.url, f'the new password signs in: {fp.url}')
+    fp.goto(B + '/forgot'); fp.wait_for_timeout(300); shot(fp, 'forgot', False); fp.close()
     anon = br.new_page(); anon.goto(B + '/students/new'); check('/login' in anon.url, 'signed-out visitors redirected')
     br.close()
 print('ALL PASSED')

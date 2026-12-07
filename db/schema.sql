@@ -398,3 +398,10 @@ CREATE TABLE IF NOT EXISTS login_failure (id bigserial PRIMARY KEY, email text N
 CREATE INDEX IF NOT EXISTS login_failure_email ON login_failure (email, at);
 CREATE INDEX IF NOT EXISTS login_failure_ip ON login_failure (ip, at);
 ALTER TABLE app_user ADD COLUMN IF NOT EXISTS locked_until timestamptz, ADD COLUMN IF NOT EXISTS unlock_hash text, ADD COLUMN IF NOT EXISTS unlock_expires timestamptz;
+
+-- Forgot password: a 6-digit code sent to the user's email (and the institute mobile for owners). Server connection only.
+CREATE TABLE IF NOT EXISTS password_reset (
+  user_id int PRIMARY KEY REFERENCES app_user ON DELETE CASCADE,
+  code_hash text NOT NULL, expires_at timestamptz NOT NULL, attempts int NOT NULL DEFAULT 0,
+  last_sent_at timestamptz NOT NULL DEFAULT now(), window_start timestamptz NOT NULL DEFAULT now(), sends_in_window int NOT NULL DEFAULT 1);
+REVOKE ALL ON password_reset FROM tcm_app;
