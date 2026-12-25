@@ -1,7 +1,7 @@
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
 import { system, tenant } from '@/lib/db';
-import { applyPromo, checkPromo, cleanPromo, dealText, fitsPlan } from '@/lib/promo';
+import { applyPromo, checkPromo, cleanPromo, dealText, fitsPlan, ongoingPromo } from '@/lib/promo';
 import { amountFor } from '@/lib/payments';
 import { getT } from '@/lib/i18n';
 import { loadStatus, PAID, PLANS, priceText, usage } from '@/lib/plans';
@@ -11,12 +11,14 @@ import Link from 'next/link';
 import { STATUS, periodText } from '@/lib/payments';
 import { money } from '@/lib/util';
 import { Icon } from '../../icons';
-import { Field, Notice, PageHead, type SP } from '../../ui';
+import { Notice, PageHead, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser({ allowEnded: true }), { t, lang } = await getT(), cfg = await getSettings(), sp = await searchParams;
-  const promoRaw = sp.promo ? cleanPromo(sp.promo) : '';
-  const pc = promoRaw && u.role === 'owner' ? await system((q) => checkPromo(q, promoRaw, u.institute_id)) : null, promo = pc && 'promo' in pc ? pc.promo : null;
-  const priced = (k: (typeof PAID)[number], months: number) => { const list = amountFor(k, months); return promo && fitsPlan(promo, k, months) ? applyPromo(promo, list) : null; };
+  // A typed code (?promo=), or the offer this institute already started on (renewals keep the offer price until its payments are used). ?promo= with nothing: no code.
+  const promoRaw = sp.promo ? cleanPromo(sp.promo) : '', owner = u.role === 'owner';
+  const pc = !owner ? null : promoRaw ? await system((q) => checkPromo(q, promoRaw, u.institute_id)) : sp.promo === undefined ? await system((q) => ongoingPromo(q, u.institute_id)) : null;
+  const promo = pc && 'promo' in pc ? pc.promo : null, used = pc && 'promo' in pc ? pc.used : 0;
+  const priced = (k: (typeof PAID)[number], months: number) => { const list = amountFor(k, months); return promo && fitsPlan(promo, k, months) ? applyPromo(promo, list, used === 0) : null; };
   const optText = (k: (typeof PAID)[number], months: number, base: string) => { const x = priced(k, months); return x ? `${base} · ${money(x.amount).replace('.00', '')} (${t('was')} ${money(x.list).replace('.00', '')})${x.bonus ? ` +${x.bonus} ${t('months free')}` : ''}` : base; };
   const { s, use, req } = await tenant(u.institute_id, async (q) => ({ s: await loadStatus(q, u.institute_id), use: await usage(q, u.institute_id),
     req: (await q("SELECT * FROM plan_request WHERE status IN ('requested','sent','slip_received','rejected') ORDER BY id DESC LIMIT 1"))[0] }));
@@ -50,10 +52,12 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       {req.status === 'rejected' && <p className="danger-text">{t('We could not confirm the payment.')} {req.decision_note}</p>}
       <Link href={`/pay/${req.code}`} className="btn"><Icon name="upload" />{t('Payment details and slip upload')}</Link></section>}
     <h2>{t('Plans')}</h2>
-    <section className="card promobox"><form method="get" className="promoform">
-        <Field label={t('Promo code')} hint={t('Have an offer code? Apply it to see your price, then choose a plan.')}><input name="promo" defaultValue={promoRaw} maxLength={30} placeholder="NY2027" autoComplete="off" style={{ textTransform: 'uppercase' }} /></Field>
-        <button className="secondary">{t('Apply')}</button>{promo && <Link href="/billing" className="linkbtn">{t('Remove code')}</Link>}</form>
-      {promo && <p className="note ok"><b>{promo.code}</b>: {dealText(promo, lang === 'ta')}{promo.plans?.length ? ` · ${t('for')} ${promo.plans.map((k) => PLANS[k as keyof typeof PLANS]?.name).join(', ')}` : ''}{promo.period !== 'any' ? ` · ${t(promo.period === 'yearly' ? 'yearly payment only' : 'monthly payment only')}` : ''}{promo.ends_on ? ` · ${t('until')} ${promo.ends_on}` : ''}</p>}
+    <section className="card promobox"><form method="get">
+        <label className="field" htmlFor="promo"><span>{t('Promo code')}</span></label>
+        <div className="promoform"><input id="promo" name="promo" defaultValue={promo?.code ?? promoRaw} maxLength={30} placeholder="NY2027" autoComplete="off" />
+          <button className="secondary">{t('Apply')}</button>{promo && <Link href="/billing?promo=" className="linkbtn">{t('Remove code')}</Link>}</div>
+        <small className="hint">{t('Have an offer code? Apply it to see your price, then choose a plan.')}</small></form>
+      {promo && <p className="note ok"><b>{promo.code}</b>: {dealText(used ? { ...promo, bonus_months: 0 } : promo, lang === 'ta')}{promo.payments > 1 ? ` · ${t('offer payment')} ${used + 1} / ${promo.payments}, ${t('then the normal price')}` : ''}{promo.plans?.length ? ` · ${t('for')} ${promo.plans.map((k) => PLANS[k as keyof typeof PLANS]?.name).join(', ')}` : ''}{promo.period !== 'any' ? ` · ${t(promo.period === 'yearly' ? 'yearly payment only' : 'monthly payment only')}` : ''}{promo.ends_on && !used ? ` · ${t('until')} ${promo.ends_on}` : ''}</p>}
       {pc && 'error' in pc && <p className="note err">{t(pc.error)}</p>}</section>
     <div className="plans">{PAID.map((k) => { const p = PLANS[k], cur = !s.trial && s.key === k, pop = k === 'institute', fits = use.students <= p.students && (p.staff === null || use.staff <= p.staff) && (p.teachersYearly === null || use.teachers <= (p.teachers ?? 0));
       return <div key={k} className={`card plan ${pop ? 'pop' : ''} ${cur ? 'cur' : ''}`}>
@@ -61,10 +65,11 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
         <h3>{p.name}</h3><div className="price">{priced(k, 1) ? <><s className="was">{priceText(p)}</s> {money(priced(k, 1)!.amount).replace('.00', '')}</> : priceText(p)}<small> / {t('month')}</small></div>
         {priced(k, 12) && <p className="offerline"><Icon name="tick" />{t('Yearly')}: <s>{money(priced(k, 12)!.list).replace('.00', '')}</s> <b>{money(priced(k, 12)!.amount).replace('.00', '')}</b>{priced(k, 12)!.bonus ? ` + ${priced(k, 12)!.bonus} ${t('months free')}` : ''}</p>}
         <ul>{features(k).map(([x, on]) => <li key={x} className={on ? '' : 'off'}><Icon name={on ? 'check' : 'x'} />{x}</li>)}</ul>
-        {cur ? <span className="badge good big">{t('Current plan')}</span> : s.requested === k ? <span className="badge warn big">{t('Requested')}</span> :
+        {cur && <span className="badge good big">{t('Current plan')}</span>}
+        {s.requested === k ? <span className="badge warn big">{t('Requested')}</span> :
           <form action={requestPlan} className="planform"><input type="hidden" name="plan" value={k} />{promo && <input type="hidden" name="promo" value={promo.code} />}
             <select name="months" aria-label={t('Period')} defaultValue={promo && !priced(k, 1) && priced(k, 12) ? '12' : '1'}><option value="1">{optText(k, 1, `${t('Monthly')} · ${priceText(p)}`)}</option><option value="12">{optText(k, 12, `${t('Yearly')} · ${money(p.priceCents * 10).replace('.00', '')} (${t('2 months free')})`)}</option></select>
-            <button className={pop ? '' : 'secondary'} disabled={!fits} title={fits ? '' : t('You have more students, staff or teachers than this plan allows')}>{t('Choose')} {p.name}</button></form>}
+            <button className={pop || cur ? '' : 'secondary'} disabled={!fits} title={fits ? '' : t('You have more students, staff or teachers than this plan allows')}>{cur ? `${t('Renew')} ${p.name}` : `${t('Choose')} ${p.name}`}</button></form>}
         {!fits && !cur && <small className="muted">{t('You have more students, staff or teachers than this plan allows')}</small>}
       </div>; })}</div>
     <section className="card paynote"><span className="lico"><Icon name="wallet" /></span><div><b>{t('How payment works')}</b>

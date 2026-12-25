@@ -975,3 +975,6 @@ fieldset.card{min-width:0}.fgrid select{width:100%}
 .promolist li:first-child{border-top:0}.promolist p{margin:4px 0 0}.pstats{text-align:right}.pstats b{display:block}.pstats small{color:var(--muted);font-size:12px}
 @media (max-width:640px){.promolist li{grid-template-columns:minmax(0,1fr)}.pstats{text-align:left}}
 .offerline{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:-4px 0 10px;font-size:13.5px;color:#15803d}.offerline svg{width:15px;height:15px}.offerline s{color:var(--muted)}
+.promobox .field{margin-bottom:6px}.promobox .promoform{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.promobox .promoform input{flex:1 1 220px;min-width:0;height:44px;text-transform:uppercase}.promobox .promoform button{height:44px;padding:0 22px;margin:0}
+.promobox .hint{display:block;margin-top:6px}

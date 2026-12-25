@@ -460,3 +460,5 @@ REVOKE ALL ON promo_code FROM tcm_app;
 ALTER TABLE plan_request ADD COLUMN IF NOT EXISTS promo_code text, ADD COLUMN IF NOT EXISTS list_cents bigint,
   ADD COLUMN IF NOT EXISTS discount_cents bigint NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS bonus_months int NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS plan_request_promo ON plan_request (promo_code) WHERE promo_code IS NOT NULL;
+-- How many of an institute's payments get the offer price (e.g. 2 monthly payments = first 2 months), then the normal price.
+ALTER TABLE promo_code ADD COLUMN IF NOT EXISTS payments int NOT NULL DEFAULT 1 CHECK (payments BETWEEN 1 AND 24);

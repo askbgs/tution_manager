@@ -12,7 +12,7 @@ import { Field, Notice, type SP } from '../../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
   await requireAdmin();
   const d0 = today();
-  const codes = await system((q) => q(`SELECT p.*, (SELECT count(*)::int FROM plan_request r WHERE r.promo_code=p.code AND r.status NOT IN ('cancelled','rejected')) AS uses,
+  const codes = await system((q) => q(`SELECT p.*, (SELECT count(DISTINCT r.institute_id)::int FROM plan_request r WHERE r.promo_code=p.code AND r.status NOT IN ('cancelled','rejected')) AS uses,
       (SELECT count(*)::int FROM plan_request r WHERE r.promo_code=p.code AND r.status='approved') AS paid,
       (SELECT COALESCE(sum(r.discount_cents),0)::bigint FROM plan_request r WHERE r.promo_code=p.code AND r.status='approved') AS given
     FROM promo_code p ORDER BY p.active DESC, p.created_at DESC`));
@@ -28,6 +28,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
             <Field label="Percent off (1 to 90)"><input name="percent" type="number" min={1} max={90} placeholder="20" /></Field>
             <Field label="Amount off (LKR)" hint="Used with Fixed amount off"><input name="amount" inputMode="decimal" placeholder="1000" /></Field>
             <Field label="Free months" hint="Added to the plan on approval, 0 to 12"><input name="bonus" type="number" min={0} max={12} defaultValue={0} /></Field>
+            <Field label="Discounted payments" hint="1 = first payment only. 2 with Monthly only = first 2 months, then normal price. 2 with Yearly only = first 2 years."><input name="payments" type="number" min={1} max={24} defaultValue={1} /></Field>
             <Field label="Payment"><select name="period" defaultValue="any"><option value="any">Monthly or yearly</option><option value="monthly">Monthly only</option><option value="yearly">Yearly only</option></select></Field>
             <div className="field span2"><span>Plans</span><div className="rchans">{(['teacher', 'institute', 'centre'] as PlanKey[]).map((k) =>
               <label key={k} className="chpick"><input type="checkbox" name="plans" value={k} defaultChecked />{PLANS[k].name}</label>)}</div><small className="hint">All ticked: every plan</small></div>
@@ -42,7 +43,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       return <li key={p.code}><div><b className="code">{p.code}</b> <span className={`badge ${tone}`}>{label}</span>
           <p className="muted small">{dealText(p)} · {p.plans?.length ? p.plans.map((k: string) => PLANS[k as PlanKey].name).join(', ') : 'All plans'} · {p.period === 'any' ? 'monthly or yearly' : `${p.period} only`}
             {(p.starts_on || p.ends_on) && ` · ${p.starts_on ?? '…'} to ${p.ends_on ?? '…'}`}{p.note && ` · ${p.note}`}</p></div>
-        <div className="pstats"><b>{p.uses}{p.max_uses ? ` / ${p.max_uses}` : ''}</b><small>used · {p.paid} paid{Number(p.given) ? ` · ${money(p.given)} given` : ''}</small></div>
+        <div className="pstats"><b>{p.uses}{p.max_uses ? ` / ${p.max_uses}` : ''}</b><small>institutes · {p.paid} payments{Number(p.given) ? ` · ${money(p.given)} given` : ''}</small></div>
         <div className="row"><form action={adminTogglePromo}><input type="hidden" name="code" value={p.code} /><button className="secondary sm">{p.active ? 'Switch off' : 'Switch on'}</button></form>
           {p.uses === 0 && p.paid === 0 && <form action={adminDeletePromo}><input type="hidden" name="code" value={p.code} /><button className="secondary sm danger-text">Delete</button></form>}</div></li>; })}</ul></div>}
   </>;

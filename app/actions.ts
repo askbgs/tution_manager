@@ -149,18 +149,19 @@ export async function requestPlan(f: FormData) {
     const r = await system(async (q) => {
       // Only one open request at a time: a new choice replaces requests that are not paid yet.
       await q("UPDATE plan_request SET status='cancelled', updated_at=now() WHERE institute_id=$1 AND status IN ('requested','sent')", [u.institute_id]);
-      let price = { list, discount: 0, amount: list, bonus: 0 }, promo: string | null = null;
+      let price = { list, discount: 0, amount: list, bonus: 0 }, promo: string | null = null, nth = '';
       if (raw) {
         const c = await checkPromo(q, raw, u.institute_id, plan, months, true);
         if ('error' in c) throw new UserError(c.error);
-        price = applyPromo(c.promo, list); promo = c.promo.code;
+        price = applyPromo(c.promo, list, c.used === 0); promo = c.promo.code;
+        if (c.promo.payments > 1) nth = ` This is offer payment ${c.used + 1} of ${c.promo.payments}; after that the normal price applies.`;
       }
       await q('INSERT INTO plan_request (institute_id, code, plan, months, amount_cents, list_cents, discount_cents, bonus_months, promo_code) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
         [u.institute_id, code, plan, months, price.amount, price.list, price.discount, price.bonus, promo]);
       await q('UPDATE institute SET requested_plan=$2, requested_at=now() WHERE id=$1', [u.institute_id, plan]);
-      return { ...price, promo };
+      return { ...price, promo, nth };
     });
-    const deal = r.promo ? ` Promo ${r.promo}: you pay ${money(r.amount)}${r.discount ? ` (${money(r.discount)} off)` : ''}${r.bonus ? `, plus ${r.bonus} free month${r.bonus === 1 ? '' : 's'}` : ''}.` : '';
+    const deal = r.promo ? ` Promo ${r.promo}: you pay ${money(r.amount)}${r.discount ? ` (${money(r.discount)} off)` : ''}${r.bonus ? `, plus ${r.bonus} free month${r.bonus === 1 ? '' : 's'}` : ''}.${r.nth}` : '';
     return { to: '/billing', msg: `Request ${code} sent for the ${PLANS[plan].name} plan.${deal} We will send you the payment details.` };
   }, { allowEnded: true });
 }

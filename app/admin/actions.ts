@@ -317,14 +317,16 @@ export async function adminSavePromo(f: FormData) {
     if (!pct && !off && !bonus) throw new UserError('Give money off, free months, or both');
     const plans = f.getAll('plans').map(String).filter((p) => ['teacher', 'institute', 'centre'].includes(p));
     const period = ['monthly', 'yearly'].includes(str(f, 'period')) ? str(f, 'period') : 'any';
+    const pays = num('payments') ?? 1;
+    if (!Number.isInteger(pays) || pays < 1 || pays > 24) throw new UserError('Discounted payments must be 1 to 24');
     const max = num('max_uses'), from = str(f, 'starts_on') || null, to = str(f, 'ends_on') || null;
     if (max !== null && !(Number.isInteger(max) && max >= 1 && max <= 100000)) throw new UserError('Maximum uses must be a whole number, or leave it empty');
     if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && to < from)) throw new UserError('Check the dates: the last day must be on or after the first day');
     await system(async (q) => {
       if ((await q('SELECT 1 FROM promo_code WHERE code=$1', [code])).length) throw new UserError(`${code} already exists. Choose another code.`);
-      await q(`INSERT INTO promo_code (code, percent_off, amount_off_cents, bonus_months, plans, period, max_uses, starts_on, ends_on, note, created_by)
-        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [code, pct, off, bonus, plans.length && plans.length < 3 ? plans : null, period, max, from, to, str(f, 'note').slice(0, 200) || null, a.id]);
-      await log(q, a.id, null, 'Promo code added', `${code}: ${dealText({ percent_off: pct, amount_off_cents: off, bonus_months: bonus })}`);
+      await q(`INSERT INTO promo_code (code, percent_off, amount_off_cents, bonus_months, plans, period, max_uses, starts_on, ends_on, note, created_by, payments)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, [code, pct, off, bonus, plans.length && plans.length < 3 ? plans : null, period, max, from, to, str(f, 'note').slice(0, 200) || null, a.id, pays]);
+      await log(q, a.id, null, 'Promo code added', `${code}: ${dealText({ percent_off: pct, amount_off_cents: off, bonus_months: bonus, payments: pays, period: period as 'any' })}`);
     });
     return `Promo code ${code} added`;
   });
