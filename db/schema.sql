@@ -444,3 +444,19 @@ CREATE TABLE IF NOT EXISTS portal_code (
   contact text PRIMARY KEY, code_hash text NOT NULL, expires_at timestamptz NOT NULL, attempts int NOT NULL DEFAULT 0,
   last_sent_at timestamptz NOT NULL DEFAULT now(), window_start timestamptz NOT NULL DEFAULT now(), sends_in_window int NOT NULL DEFAULT 1);
 REVOKE ALL ON portal_code FROM tcm_app;
+
+-- ---------- Promo codes for plan payments (made on the admin Promo codes page). Server connection only. ----------
+CREATE TABLE IF NOT EXISTS promo_code (
+  code text PRIMARY KEY CHECK (code ~ '^[A-Z0-9_-]{3,30}$'),
+  percent_off int CHECK (percent_off BETWEEN 1 AND 90), amount_off_cents bigint CHECK (amount_off_cents > 0),
+  bonus_months int NOT NULL DEFAULT 0 CHECK (bonus_months BETWEEN 0 AND 12),
+  plans text[], period text NOT NULL DEFAULT 'any' CHECK (period IN ('any','monthly','yearly')),
+  max_uses int CHECK (max_uses > 0), starts_on date, ends_on date, active boolean NOT NULL DEFAULT true, note text,
+  created_by int REFERENCES platform_admin ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  CHECK (percent_off IS NULL OR amount_off_cents IS NULL),
+  CHECK (percent_off IS NOT NULL OR amount_off_cents IS NOT NULL OR bonus_months > 0));
+REVOKE ALL ON promo_code FROM tcm_app;
+-- What a plan request was priced at: list price, the code used, money off and free months added on approval.
+ALTER TABLE plan_request ADD COLUMN IF NOT EXISTS promo_code text, ADD COLUMN IF NOT EXISTS list_cents bigint,
+  ADD COLUMN IF NOT EXISTS discount_cents bigint NOT NULL DEFAULT 0, ADD COLUMN IF NOT EXISTS bonus_months int NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS plan_request_promo ON plan_request (promo_code) WHERE promo_code IS NOT NULL;

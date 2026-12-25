@@ -17,7 +17,7 @@ export const STATUS: Record<string, [string, string]> = {
 };
 export const payUrl = (code: string) => `${(process.env.APP_URL || '').replace(/\/$/, '')}/pay/${code}`;
 
-type Req = { code: string; plan: PlanKey; months: number; amount_cents: number; institute: string; owner: string };
+type Req = { code: string; plan: PlanKey; months: number; amount_cents: number; institute: string; owner: string; promo_code?: string | null; list_cents?: number | null; discount_cents?: number; bonus_months?: number };
 export function paymentMessage(r: Req, cfg: Settings) {
   const p = PLANS[r.plan];
   const lines = [
@@ -25,6 +25,7 @@ export function paymentMessage(r: Req, cfg: Settings) {
     `Thank you for choosing the ${p.name} plan for ${r.institute}.`, '',
     `Plan: ${p.name} - up to ${p.students} students, ${p.staff ?? 'unlimited'} login${p.staff === 1 ? '' : 's'}, ${p.sms} SMS units a month`,
     `Period: ${periodText(r.months)}`,
+    ...(r.promo_code ? [`Promo code ${r.promo_code}:${r.discount_cents ? ` ${money(r.discount_cents)} off ${money(r.list_cents ?? r.amount_cents)}` : ''}${r.bonus_months ? ` +${r.bonus_months} free month${r.bonus_months === 1 ? '' : 's'}` : ''}`] : []),
     `Amount: ${money(r.amount_cents)}`,
     `Request code: ${r.code} (please write this as the payment reference)`, '',
   ];

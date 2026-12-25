@@ -29,7 +29,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
       {shown.map((r) => <Link key={r.id} href={`/admin/payments/${r.id}`} className="prow">
         <span className="pcell who"><span className="ctile sm" style={{ background: '#6366f1' }}><Icon name="card" /></span><span><b>{r.institute}</b><small className="code">{r.code}</small></span></span>
         <span className="pcell"><span><b>{PLANS[r.plan as keyof typeof PLANS].name}</b><small className="muted"> · {periodText(r.months)}</small></span></span>
-        <span className="pcell amt2"><b>{money(r.amount_cents)}</b></span>
+        <span className="pcell amt2"><b>{money(r.amount_cents)}</b>{r.promo_code && <small className="muted"> · {r.promo_code}</small>}</span>
         <span className="pcell chips"><span className={`badge ${STATUS[r.status][1]}`}>{STATUS[r.status][0]}</span>{r.slips > 0 && <span className="badge">{r.slips} slip{r.slips > 1 ? 's' : ''}</span>}<small className="muted">{when(r.updated_at)}</small></span>
         <span className="pcell go"><Icon name="chevron" /></span></Link>)}</div>}</>;
 }

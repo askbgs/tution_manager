@@ -3,7 +3,8 @@ import { unlockUser } from '@/lib/login-guard';
 import crypto from 'node:crypto';
 import { cookies, headers } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { done, need, str } from '@/lib/action';
+import { done, need, popupDone, str } from '@/lib/action';
+import { cleanPromo, dealText } from '@/lib/promo';
 import { currentAdmin, requireAdmin, startAdminSession } from '@/lib/admin-auth';
 import { checkPassword, hashPassword } from '@/lib/auth';
 import { system, tenant } from '@/lib/db';
@@ -218,7 +219,7 @@ export async function adminApprove(f: FormData) {
     if (!['requested', 'sent', 'slip_received'].includes(r.status)) throw new UserError('This request is already closed');
     const amount = cents(str(f, 'amount')), method = str(f, 'method') === 'online' ? 'online' : 'bank';
     const until = await system(async (q) => {
-      const u = await activatePlan(q, a.id, r.institute_id, r.plan, r.months, { amountCents: amount, method, reference: str(f, 'reference').slice(0, 120) || r.code });
+      const u = await activatePlan(q, a.id, r.institute_id, r.plan, r.months + (r.bonus_months ?? 0), { amountCents: amount, method, reference: str(f, 'reference').slice(0, 120) || r.code });
       await q("UPDATE plan_request SET status='approved', decided_at=now(), decided_by=$2, updated_at=now() WHERE id=$1", [id, a.id]);
       await q("UPDATE plan_request SET status='cancelled', updated_at=now() WHERE institute_id=$1 AND id<>$2 AND status IN ('requested','sent')", [r.institute_id, id]);
       return u;
@@ -299,5 +300,50 @@ export async function adminDeleteClient(f: FormData) {
       return i.name;
     });
     return { to: '/admin/clients?f=pending', msg: `${name} was deleted` };
+  }, opts);
+}
+
+/** Promo codes for plan payments. Codes can be switched off at any time; a code never used can be deleted. */
+export async function adminSavePromo(f: FormData) {
+  const a = await requireAdmin();
+  return popupDone('/admin/promos', async () => {
+    const code = cleanPromo(str(f, 'code'));
+    if (!/^[A-Z0-9_-]{3,30}$/.test(code)) throw new UserError('Codes use 3 to 30 letters, numbers, - or _, e.g. NY2027');
+    const kind = str(f, 'kind'), num = (k: string) => (str(f, k) ? Number(str(f, k)) : null);
+    const pct = kind === 'percent' ? num('percent') : null, off = kind === 'amount' && str(f, 'amount') ? cents(str(f, 'amount')) : null, bonus = num('bonus') ?? 0;
+    if (kind === 'percent' && !(Number.isInteger(pct) && pct! >= 1 && pct! <= 90)) throw new UserError('Percent off must be 1 to 90');
+    if (kind === 'amount' && !off) throw new UserError('Enter the amount off');
+    if (!Number.isInteger(bonus) || bonus < 0 || bonus > 12) throw new UserError('Free months must be 0 to 12');
+    if (!pct && !off && !bonus) throw new UserError('Give money off, free months, or both');
+    const plans = f.getAll('plans').map(String).filter((p) => ['teacher', 'institute', 'centre'].includes(p));
+    const period = ['monthly', 'yearly'].includes(str(f, 'period')) ? str(f, 'period') : 'any';
+    const max = num('max_uses'), from = str(f, 'starts_on') || null, to = str(f, 'ends_on') || null;
+    if (max !== null && !(Number.isInteger(max) && max >= 1 && max <= 100000)) throw new UserError('Maximum uses must be a whole number, or leave it empty');
+    if ((from && !isDate(from)) || (to && !isDate(to)) || (from && to && to < from)) throw new UserError('Check the dates: the last day must be on or after the first day');
+    await system(async (q) => {
+      if ((await q('SELECT 1 FROM promo_code WHERE code=$1', [code])).length) throw new UserError(`${code} already exists. Choose another code.`);
+      await q(`INSERT INTO promo_code (code, percent_off, amount_off_cents, bonus_months, plans, period, max_uses, starts_on, ends_on, note, created_by)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, [code, pct, off, bonus, plans.length && plans.length < 3 ? plans : null, period, max, from, to, str(f, 'note').slice(0, 200) || null, a.id]);
+      await log(q, a.id, null, 'Promo code added', `${code}: ${dealText({ percent_off: pct, amount_off_cents: off, bonus_months: bonus })}`);
+    });
+    return `Promo code ${code} added`;
+  });
+}
+export async function adminTogglePromo(f: FormData) {
+  const a = await requireAdmin(), code = cleanPromo(str(f, 'code'));
+  await done('/admin/promos', async () => {
+    const [r] = await system(async (q) => { const x = await q('UPDATE promo_code SET active=NOT active WHERE code=$1 RETURNING active', [code]); if (x[0]) await log(q, a.id, null, x[0].active ? 'Promo code switched on' : 'Promo code switched off', code); return x; });
+    if (!r) throw new UserError('Promo code not found');
+    return r.active ? `${code} is on again` : `${code} is switched off. Requests already made keep their price.`;
+  }, opts);
+}
+export async function adminDeletePromo(f: FormData) {
+  const a = await requireAdmin(), code = cleanPromo(str(f, 'code'));
+  await done('/admin/promos', async () => {
+    await system(async (q) => {
+      if ((await q('SELECT 1 FROM plan_request WHERE promo_code=$1 LIMIT 1', [code])).length) throw new UserError('This code has been used, so it cannot be deleted. Switch it off instead.');
+      await q('DELETE FROM promo_code WHERE code=$1', [code]); await log(q, a.id, null, 'Promo code deleted', code);
+    });
+    return `${code} deleted`;
   }, opts);
 }

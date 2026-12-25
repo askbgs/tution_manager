@@ -18,8 +18,9 @@ import { instituteName, localPhone, mobile, personName, signupEmail } from '@/li
 import { assertActive, done, errorText, need, str } from '@/lib/action';
 import { getSettings } from '@/lib/settings';
 import { amountFor, newCode } from '@/lib/payments';
+import { applyPromo, checkPromo, cleanPromo } from '@/lib/promo';
 import { addDays, assertStaffRoom, assertStudentRoom, PAID, PLANS, smsUsed, SMS_OVER, smsUnits } from '@/lib/plans';
-import { cents, DISTRICTS, isDate, parseCsv, phone, today, UserError } from '@/lib/util';
+import { cents, DISTRICTS, isDate, money, parseCsv, phone, today, UserError } from '@/lib/util';
 import { queue, queueFeeReminders, queueTimetable } from '@/lib/reminders';
 
 const signups = new Map<string, number[]>();
@@ -139,17 +140,28 @@ export async function changePassword(f: FormData) {
   }, { allowEnded: true });
 }
 export async function requestPlan(f: FormData) {
-  await done('/billing', async () => {
+  const raw = str(f, 'promo');
+  await done(raw ? `/billing?promo=${encodeURIComponent(cleanPromo(raw))}` : '/billing', async () => {
     const u = await owner(true), plan = str(f, 'plan') as (typeof PAID)[number], months = str(f, 'months') === '12' ? 12 : 1;
     if (!PAID.includes(plan)) throw new UserError('Choose a plan');
-    const code = newCode();
-    await tenant(u.institute_id, async (q) => {
+    const code = newCode(), list = amountFor(plan, months);
+    // Server connection: a promo code's use count spans every institute. Each statement names the institute.
+    const r = await system(async (q) => {
       // Only one open request at a time: a new choice replaces requests that are not paid yet.
-      await q("UPDATE plan_request SET status='cancelled', updated_at=now() WHERE status IN ('requested','sent')");
-      await q('INSERT INTO plan_request (institute_id, code, plan, months, amount_cents) VALUES ($1,$2,$3,$4,$5)', [u.institute_id, code, plan, months, amountFor(plan, months)]);
+      await q("UPDATE plan_request SET status='cancelled', updated_at=now() WHERE institute_id=$1 AND status IN ('requested','sent')", [u.institute_id]);
+      let price = { list, discount: 0, amount: list, bonus: 0 }, promo: string | null = null;
+      if (raw) {
+        const c = await checkPromo(q, raw, u.institute_id, plan, months, true);
+        if ('error' in c) throw new UserError(c.error);
+        price = applyPromo(c.promo, list); promo = c.promo.code;
+      }
+      await q('INSERT INTO plan_request (institute_id, code, plan, months, amount_cents, list_cents, discount_cents, bonus_months, promo_code) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+        [u.institute_id, code, plan, months, price.amount, price.list, price.discount, price.bonus, promo]);
       await q('UPDATE institute SET requested_plan=$2, requested_at=now() WHERE id=$1', [u.institute_id, plan]);
+      return { ...price, promo };
     });
-    return `Request ${code} sent for the ${PLANS[plan].name} plan. We will send you the payment details.`;
+    const deal = r.promo ? ` Promo ${r.promo}: you pay ${money(r.amount)}${r.discount ? ` (${money(r.discount)} off)` : ''}${r.bonus ? `, plus ${r.bonus} free month${r.bonus === 1 ? '' : 's'}` : ''}.` : '';
+    return { to: '/billing', msg: `Request ${code} sent for the ${PLANS[plan].name} plan.${deal} We will send you the payment details.` };
   }, { allowEnded: true });
 }
 export async function setLang(f: FormData) {

@@ -25,7 +25,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     <Notice sp={await searchParams} />
     <section className="hero card"><div className="hero-main"><span className="ctile xl" style={{ background: 'linear-gradient(135deg,#6366f1,#8b5cf6)' }}><Icon name="card" /></span>
       <div className="hero-txt"><div className="row"><h1>{r.institute}</h1><span className={`badge ${STATUS[r.status][1]}`}>{STATUS[r.status][0]}</span></div>
-        <p className="muted">{p.name} · {periodText(r.months)} · <b>{money(r.amount_cents)}</b> · code <span className="code">{r.code}</span> · requested {when(r.created_at)}</p>
+        <p className="muted">{p.name} · {periodText(r.months)} · <b>{money(r.amount_cents)}</b> · code <span className="code">{r.code}</span>{r.promo_code && <> · promo <b>{r.promo_code}</b>{r.discount_cents > 0 && <> (list {money(r.list_cents)}, {money(r.discount_cents)} off)</>}{r.bonus_months > 0 && <> +{r.bonus_months} free month{r.bonus_months === 1 ? '' : 's'}</>}</>} · requested {when(r.created_at)}</p>
         <p className="muted small">{r.owner}, {r.email}{r.inst_phone ? ` · ${r.inst_phone}` : ''}{r.sent_at ? ` · details sent ${when(r.sent_at)} (${r.sent_via})` : ''}{r.decided_at ? ` · decided ${when(r.decided_at)} by ${r.decider ?? 'admin'}` : ''}</p>
         {r.decision_note && <p className="danger-text small">Reason: {r.decision_note}</p>}</div></div>
       <div className="hero-actions"><Link className="btn secondary" href={`/admin/clients/${r.institute_id}`}><Icon name="building" />Client</Link><a className="btn secondary" href={payUrl(r.code)} target="_blank" rel="noopener noreferrer"><Icon name="card" />Pay page</a></div></section>

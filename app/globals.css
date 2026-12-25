@@ -968,3 +968,10 @@ textarea.code{font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;min-he
 .portal ~ .lang{display:none}
 .fgrid>*{min-width:0}.field select{max-width:100%;text-overflow:ellipsis}
 fieldset.card{min-width:0}.fgrid select{width:100%}
+.promobox{padding:14px 18px}.promoform{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.promoform .field{flex:1 1 220px;margin:0}.promoform input{text-transform:uppercase}
+.promobox .note{margin:12px 0 0}.plan-tag.offer{background:#16a34a}.price .was{font-size:.6em;color:var(--muted);font-weight:500}
+.promoline{display:flex;align-items:center;gap:6px;flex-wrap:wrap;color:#15803d;font-weight:600;font-size:14px;margin:4px 0 0}.promoline svg{width:16px;height:16px}
+.promolist{list-style:none;margin:0;padding:0}.promolist li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.promolist li:first-child{border-top:0}.promolist p{margin:4px 0 0}.pstats{text-align:right}.pstats b{display:block}.pstats small{color:var(--muted);font-size:12px}
+@media (max-width:640px){.promolist li{grid-template-columns:minmax(0,1fr)}.pstats{text-align:left}}
+.offerline{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:-4px 0 10px;font-size:13.5px;color:#15803d}.offerline svg{width:15px;height:15px}.offerline s{color:var(--muted)}

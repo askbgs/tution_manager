@@ -1,6 +1,8 @@
 import { redirect } from 'next/navigation';
 import { requireUser } from '@/lib/auth';
-import { tenant } from '@/lib/db';
+import { system, tenant } from '@/lib/db';
+import { applyPromo, checkPromo, cleanPromo, dealText, fitsPlan } from '@/lib/promo';
+import { amountFor } from '@/lib/payments';
 import { getT } from '@/lib/i18n';
 import { loadStatus, PAID, PLANS, priceText, usage } from '@/lib/plans';
 import { requestPlan } from '../../actions';
@@ -9,9 +11,13 @@ import Link from 'next/link';
 import { STATUS, periodText } from '@/lib/payments';
 import { money } from '@/lib/util';
 import { Icon } from '../../icons';
-import { Notice, PageHead, type SP } from '../../ui';
+import { Field, Notice, PageHead, type SP } from '../../ui';
 export default async function Page({ searchParams }: { searchParams: SP }) {
-  const u = await requireUser({ allowEnded: true }), { t, lang } = await getT(), cfg = await getSettings();
+  const u = await requireUser({ allowEnded: true }), { t, lang } = await getT(), cfg = await getSettings(), sp = await searchParams;
+  const promoRaw = sp.promo ? cleanPromo(sp.promo) : '';
+  const pc = promoRaw && u.role === 'owner' ? await system((q) => checkPromo(q, promoRaw, u.institute_id)) : null, promo = pc && 'promo' in pc ? pc.promo : null;
+  const priced = (k: (typeof PAID)[number], months: number) => { const list = amountFor(k, months); return promo && fitsPlan(promo, k, months) ? applyPromo(promo, list) : null; };
+  const optText = (k: (typeof PAID)[number], months: number, base: string) => { const x = priced(k, months); return x ? `${base} · ${money(x.amount).replace('.00', '')} (${t('was')} ${money(x.list).replace('.00', '')})${x.bonus ? ` +${x.bonus} ${t('months free')}` : ''}` : base; };
   const { s, use, req } = await tenant(u.institute_id, async (q) => ({ s: await loadStatus(q, u.institute_id), use: await usage(q, u.institute_id),
     req: (await q("SELECT * FROM plan_request WHERE status IN ('requested','sent','slip_received','rejected') ORDER BY id DESC LIMIT 1"))[0] }));
   const meters: [string, string, number, number | null][] = [['users', t('Active students'), use.students, s.plan.students], ['user', t('Staff logins'), use.staff, s.plan.staff], ['send', t('SMS units this month'), use.sms, s.plan.sms], ['user', t('Active teachers'), use.teachers, s.teachers]];
@@ -22,7 +28,7 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     <h1>{s.suspended ? t('Your account is paused') : s.trial ? t('Your free trial has ended') : t('Your plan has ended')}</h1>
     <p className="muted">{t('Your students, fees and records are safe.')}</p><p><b>{s.suspended ? t('Please contact support.') : t('Please ask the institute owner to renew the plan.')}</b></p></div>;
   return <><PageHead title={t('Plan & billing')} sub={t('Your plan, what you are using, and how to upgrade')} />
-    <Notice sp={await searchParams} />
+    <Notice sp={sp} />
     {!s.active && <div className="card lock-inline"><span className="empty-ico"><Icon name="clock" /></span><div><b>{s.suspended ? t('Your account is paused') : s.trial ? t('Your free trial has ended') : t('Your plan has ended')}</b>
       <p className="muted">{s.suspended ? `${t('Your students, fees and records are safe.')} ${t('Please contact support.')}${cfg.support_contact ? ` ${cfg.support_contact}` : ''}` : t('Your students, fees and records are safe. Choose a plan to continue using the app.')}</p></div></div>}
     <section className={`card planhero ${s.active ? '' : 'ended'}`}>
@@ -36,21 +42,28 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
     </section>
     {req && <section className={`card reqcard ${req.status}`}><div className="reqhead"><div><small className="muted">{t('Your plan request')}</small>
         <h2>{PLANS[req.plan as keyof typeof PLANS].name} · {t(periodText(req.months))} · {money(req.amount_cents)}</h2>
-        <p className="muted">{t('Request code')}: <b className="code">{req.code}</b></p></div><span className={`badge ${STATUS[req.status][1]}`}>{t(STATUS[req.status][0])}</span></div>
+        <p className="muted">{t('Request code')}: <b className="code">{req.code}</b></p>
+        {req.promo_code && <p className="promoline"><Icon name="tick" />{t('Promo code')} <b>{req.promo_code}</b>{req.discount_cents > 0 && <> · <s className="muted">{money(req.list_cents)}</s> −{money(req.discount_cents)}</>}{req.bonus_months > 0 && <> · +{req.bonus_months} {t('months free')}</>}</p>}</div><span className={`badge ${STATUS[req.status][1]}`}>{t(STATUS[req.status][0])}</span></div>
       <ol className="steps">{[['requested', t('Requested')], ['sent', t('Payment details sent')], ['slip_received', t('Slip received')], ['approved', t('Activated')]].map(([k, l], i) => {
         const order = ['requested', 'sent', 'slip_received', 'approved'], at = order.indexOf(req.status === 'rejected' ? 'sent' : req.status);
         return <li key={k} className={i <= at ? 'done' : ''}><span>{i + 1}</span>{l}</li>; })}</ol>
       {req.status === 'rejected' && <p className="danger-text">{t('We could not confirm the payment.')} {req.decision_note}</p>}
       <Link href={`/pay/${req.code}`} className="btn"><Icon name="upload" />{t('Payment details and slip upload')}</Link></section>}
     <h2>{t('Plans')}</h2>
+    <section className="card promobox"><form method="get" className="promoform">
+        <Field label={t('Promo code')} hint={t('Have an offer code? Apply it to see your price, then choose a plan.')}><input name="promo" defaultValue={promoRaw} maxLength={30} placeholder="NY2027" autoComplete="off" style={{ textTransform: 'uppercase' }} /></Field>
+        <button className="secondary">{t('Apply')}</button>{promo && <Link href="/billing" className="linkbtn">{t('Remove code')}</Link>}</form>
+      {promo && <p className="note ok"><b>{promo.code}</b>: {dealText(promo, lang === 'ta')}{promo.plans?.length ? ` · ${t('for')} ${promo.plans.map((k) => PLANS[k as keyof typeof PLANS]?.name).join(', ')}` : ''}{promo.period !== 'any' ? ` · ${t(promo.period === 'yearly' ? 'yearly payment only' : 'monthly payment only')}` : ''}{promo.ends_on ? ` · ${t('until')} ${promo.ends_on}` : ''}</p>}
+      {pc && 'error' in pc && <p className="note err">{t(pc.error)}</p>}</section>
     <div className="plans">{PAID.map((k) => { const p = PLANS[k], cur = !s.trial && s.key === k, pop = k === 'institute', fits = use.students <= p.students && (p.staff === null || use.staff <= p.staff) && (p.teachersYearly === null || use.teachers <= (p.teachers ?? 0));
       return <div key={k} className={`card plan ${pop ? 'pop' : ''} ${cur ? 'cur' : ''}`}>
-        {pop && <span className="plan-tag">{t('Most popular')}</span>}
-        <h3>{p.name}</h3><div className="price">{priceText(p)}<small> / {t('month')}</small></div>
+        {promo && (priced(k, 1) || priced(k, 12)) ? <span className="plan-tag offer">{t('Offer applied')}</span> : pop && <span className="plan-tag">{t('Most popular')}</span>}
+        <h3>{p.name}</h3><div className="price">{priced(k, 1) ? <><s className="was">{priceText(p)}</s> {money(priced(k, 1)!.amount).replace('.00', '')}</> : priceText(p)}<small> / {t('month')}</small></div>
+        {priced(k, 12) && <p className="offerline"><Icon name="tick" />{t('Yearly')}: <s>{money(priced(k, 12)!.list).replace('.00', '')}</s> <b>{money(priced(k, 12)!.amount).replace('.00', '')}</b>{priced(k, 12)!.bonus ? ` + ${priced(k, 12)!.bonus} ${t('months free')}` : ''}</p>}
         <ul>{features(k).map(([x, on]) => <li key={x} className={on ? '' : 'off'}><Icon name={on ? 'check' : 'x'} />{x}</li>)}</ul>
         {cur ? <span className="badge good big">{t('Current plan')}</span> : s.requested === k ? <span className="badge warn big">{t('Requested')}</span> :
-          <form action={requestPlan} className="planform"><input type="hidden" name="plan" value={k} />
-            <select name="months" aria-label={t('Period')} defaultValue="1"><option value="1">{t('Monthly')} · {priceText(p)}</option><option value="12">{t('Yearly')} · {money(p.priceCents * 10).replace('.00', '')} ({t('2 months free')})</option></select>
+          <form action={requestPlan} className="planform"><input type="hidden" name="plan" value={k} />{promo && <input type="hidden" name="promo" value={promo.code} />}
+            <select name="months" aria-label={t('Period')} defaultValue={promo && !priced(k, 1) && priced(k, 12) ? '12' : '1'}><option value="1">{optText(k, 1, `${t('Monthly')} · ${priceText(p)}`)}</option><option value="12">{optText(k, 12, `${t('Yearly')} · ${money(p.priceCents * 10).replace('.00', '')} (${t('2 months free')})`)}</option></select>
             <button className={pop ? '' : 'secondary'} disabled={!fits} title={fits ? '' : t('You have more students, staff or teachers than this plan allows')}>{t('Choose')} {p.name}</button></form>}
         {!fits && !cur && <small className="muted">{t('You have more students, staff or teachers than this plan allows')}</small>}
       </div>; })}</div>

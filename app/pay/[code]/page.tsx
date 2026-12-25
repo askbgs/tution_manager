@@ -10,7 +10,7 @@ export const metadata = { title: 'Payment · Tuition Class Manager', robots: { i
 export default async function Page({ params }: { params: Promise<{ code: string }> }) {
   const code = decodeURIComponent((await params).code).toUpperCase();
   if (!/^TCM-[A-Z0-9]{6}$/.test(code)) notFound();
-  const [r] = await system((q) => q('SELECT r.code, r.plan, r.months, r.amount_cents, r.status, i.name AS institute FROM plan_request r JOIN institute i ON i.id=r.institute_id WHERE r.code=$1', [code]));
+  const [r] = await system((q) => q('SELECT r.code, r.plan, r.months, r.amount_cents, r.status, r.promo_code, r.list_cents, r.discount_cents, r.bonus_months, i.name AS institute FROM plan_request r JOIN institute i ON i.id=r.institute_id WHERE r.code=$1', [code]));
   if (!r) notFound();
   const cfg = await getSettings(), p = PLANS[r.plan as keyof typeof PLANS], open = ['requested', 'sent', 'slip_received', 'rejected'].includes(r.status);
   const upload = cfg.slip_upload_url ? `${cfg.slip_upload_url}${cfg.slip_upload_url.includes('?') ? '&' : '?'}code=${encodeURIComponent(r.code)}` : '';
@@ -19,6 +19,7 @@ export default async function Page({ params }: { params: Promise<{ code: string 
     <section className="card">
       <div className="reqhead"><div><small className="muted">Plan</small><h1>{p.name} · {periodText(r.months)}</h1></div><span className={`badge ${STATUS[r.status][1]}`}>{STATUS[r.status][0]}</span></div>
       <div className="paysum"><div><small>Amount</small><b>{money(r.amount_cents)}</b></div><div><small>Request code</small><b className="code">{r.code}</b></div></div>
+      {r.promo_code && <p className="promoline">Promo code {r.promo_code}{r.discount_cents > 0 && <> · <s className="muted">{money(r.list_cents)}</s> {money(r.discount_cents)} off</>}{r.bonus_months > 0 && <> · +{r.bonus_months} month{r.bonus_months === 1 ? '' : 's'} free</>}</p>}
       <p className="muted small">Write the request code as the payment reference so we can match your payment.</p>
     </section>
     {r.status === 'approved' ? <section className="card center"><span className="empty-ico"><Icon name="check" /></span><h2>Payment confirmed</h2><p className="muted">Your plan is active. Thank you!</p></section> :
