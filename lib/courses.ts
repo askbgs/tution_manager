@@ -72,3 +72,35 @@ export function readTerms(course: { reg_fee_cents: number; monthly_cents: number
   const full = course.full_cents ?? course.monthly_cents * course.months;
   return { plan: plan === 'full' ? 'full' : 'monthly', reg: opts.waiveReg ? 0 : course.reg_fee_cents, monthly: off(course.monthly_cents), full: off(full) } as Terms;
 }
+
+/**
+ * A batch's start date changed after students enrolled: every unpaid course bill moves with it.
+ * Month bills get the month and due date the new start gives them; a full-course bill moves by the same number of days.
+ * Registration fees, bills with any payment, receipts and attendance stay as they are. No due date is put in the past.
+ * Waiting reminders for moved bills are cancelled; new ones follow the new dates.
+ */
+export async function shiftBatchBills(q: Q, classId: number, oldStart: string, newStart: string, day: string) {
+  const [{ due_day }] = await q('SELECT i.due_day FROM institute i JOIN class c ON c.institute_id=i.id WHERE c.id=$1', [classId]);
+  const later = (a: string, b: string) => (a > b ? a : b);
+  const days = Math.round((Date.parse(newStart) - Date.parse(oldStart)) / 864e5);
+  const all = await q(`SELECT i.id, i.student_id, i.kind, i.seq, to_char(i.period,'YYYY-MM-DD') AS period, to_char(i.due_date,'YYYY-MM-DD') AS due,
+      EXISTS (SELECT 1 FROM payment p WHERE p.invoice_id=i.id) AS touched, s.name
+    FROM invoice i JOIN student s ON s.id=i.student_id WHERE i.class_id=$1 AND i.kind IN ('course_month','full')`, [classId]);
+  // Month bills move by whole months (students moved in from another batch keep their own month order); due dates never fall before the new start.
+  const mi = (d: string) => Number(d.slice(0, 4)) * 12 + Number(d.slice(5, 7)), shift = mi(newStart) - mi(oldStart);
+  const move = all.filter((b) => !b.touched).map((b) => {
+    if (b.kind !== 'course_month') return { ...b, to: b.period, due: later(addDays(b.due, days), day) };
+    const to = monthPlus(b.period, shift), due = later(addDays(to, due_day - 1), day);
+    return { ...b, to, due: b.due >= oldStart ? later(due, newStart) : due };
+  });
+  const kept = new Set(all.filter((b) => b.touched).map((b) => `${b.student_id}:${b.kind}:${b.period}`));
+  const clash = move.find((b) => kept.has(`${b.student_id}:${b.kind}:${b.to}`));
+  if (clash) throw new UserError(`${clash.name} has already paid towards a month that this date would move another bill into. Pick a later start date, or move ${clash.name} to another batch first.`);
+  if (!move.length) return 0;
+  const ids = move.map((b) => b.id);
+  // Two steps, so bills that swap months never clash with each other on the way.
+  await q(`UPDATE invoice SET period = period - interval '500 years' WHERE id = ANY($1::int[])`, [ids]);
+  for (const b of move) await q('UPDATE invoice SET period=$2, due_date=$3 WHERE id=$1', [b.id, b.to, b.due]);
+  await q(`UPDATE message SET status='cancelled', updated_at=now() WHERE status='queued' AND invoice_id = ANY($1::int[])`, [ids]);
+  return ids.length;
+}

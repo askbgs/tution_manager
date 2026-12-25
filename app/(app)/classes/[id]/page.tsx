@@ -33,6 +33,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           {c.sessions.length > 0 && <div className="times">{c.sessions.map((s: any, i: number) => <span key={i} className="time"><b>{DAYS[lang][s.weekday - 1]}</b>{span(s)}</span>)}</div>}</div></div>
       <div className="hero-actions">
         {can(u, 'attendance') && <Link className="btn" href={`/attendance?class=${id}`}><Icon name="check" />{t('Mark attendance')}</Link>}
+        <Link className="btn secondary" href={`/classes/${id}/lessons`}><Icon name="play" />{t('Lessons')}</Link>
         {can(u, 'classes.edit') && <Link className="btn secondary" href={`/classes/${id}/edit`}><Icon name="edit" />{t('Edit')}</Link>}
         {can(u, 'classes.edit') && c.sessions.length > 0 && d.inside.length > 0 && <form action={sendTimetable}><input type="hidden" name="class_id" value={id} />
           <button className="secondary"><Icon name="send" />{t('Send class times to parents')}</button></form>}

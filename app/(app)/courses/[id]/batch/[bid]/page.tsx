@@ -58,6 +58,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             : <p className="muted small">{t('No class times yet.')}</p>}</div></div>
       <div className="hero-actions"><Suspense>
         {can(u, 'attendance') && b.active && <Link className="btn" href={`/attendance?class=${bid}`}><Icon name="check" />{t('Mark attendance')}</Link>}
+        <Link className="btn secondary" href={`/courses/${cid}/lessons`}><Icon name="play" />{t('Lessons')}</Link>
         {edit && open && <ModalButton label={t('Enrol student')} icon={<Icon name="userplus" />} title={t('Enrol a student')} sub={b.seats ? `${Math.max(0, b.seats - now.length)} ${t('seats left')}` : undefined} openParam="enrol">
           {b.seats && now.length >= b.seats ? <div className="dlg-body"><p className="muted">{t('The batch is full.')}</p></div> : d.outside.length === 0 ? <div className="dlg-body"><p className="muted">{t('Every active student is already in this batch.')} <Link href="/students?add=1">{t('Add student')}</Link></p></div> :
           <ActionForm action={enrolCoursePopup} submit={t('Enrol')} cancel={t('Cancel')} saving={t('Saving…')}><input type="hidden" name="class_id" value={bid} /><input type="hidden" name="course_id" value={cid} />
@@ -95,8 +96,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <ActionForm action={saveBatchPopup} submit={t('Save changes')} cancel={t('Cancel')} saving={t('Saving…')}><input type="hidden" name="id" value={bid} /><input type="hidden" name="course_id" value={cid} />
             <div className="cgrid">
               <div className="span2"><Field label={t('Batch name')}><input name="name" required maxLength={60} defaultValue={label} /></Field></div>
-              <Field label={t('Start date')} hint={now.length ? t('Cannot change once students are enrolled') : undefined}><input name="starts_on" type="date" required defaultValue={b.starts_on} readOnly={now.length > 0} /></Field>
+              <Field label={t('Start date')} hint={now.length ? t('Changing it moves every unpaid bill to the new dates. Paid bills stay.') : undefined}><input name="starts_on" type="date" required defaultValue={b.starts_on} /></Field>
               <Field label={t('Seats')} hint={t('Optional. Leave empty for no limit')}><input name="seats" type="number" min={1} max={2000} defaultValue={b.seats ?? ''} /></Field>
+              {now.length > 0 && <label className="toggle-row span2"><input type="checkbox" name="notify" defaultChecked /><span><b>{t('Tell parents if the start date changes')}</b><small>{t('By WhatsApp, SMS or email, as set for each student.')}</small></span></label>}
             </div>
           </ActionForm>
         </ModalButton>}

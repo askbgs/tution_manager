@@ -405,3 +405,42 @@ CREATE TABLE IF NOT EXISTS password_reset (
   code_hash text NOT NULL, expires_at timestamptz NOT NULL, attempts int NOT NULL DEFAULT 0,
   last_sent_at timestamptz NOT NULL DEFAULT now(), window_start timestamptz NOT NULL DEFAULT now(), sends_in_window int NOT NULL DEFAULT 1);
 REVOKE ALL ON password_reset FROM tcm_app;
+
+-- ---------- Learning (LMS): modules and lessons for a course (all its batches) or a class ----------
+-- Lessons unlock by date; a student behind on fees for that class can't open lessons published after the lock date.
+ALTER TABLE institute ADD COLUMN IF NOT EXISTS lms_lock_days int DEFAULT 7 CHECK (lms_lock_days BETWEEN 0 AND 90);   -- NULL: never lock
+GRANT UPDATE (lms_lock_days) ON institute TO tcm_app;
+CREATE TABLE IF NOT EXISTS lms_module (
+  id serial PRIMARY KEY, institute_id int NOT NULL REFERENCES institute ON DELETE CASCADE, course_id int, class_id int,
+  title text NOT NULL, position int NOT NULL DEFAULT 0, created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (institute_id, id), CHECK ((course_id IS NULL) <> (class_id IS NULL)),
+  FOREIGN KEY (institute_id, course_id) REFERENCES course (institute_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (institute_id, class_id) REFERENCES class (institute_id, id) ON DELETE CASCADE);
+CREATE TABLE IF NOT EXISTS lesson (
+  id serial PRIMARY KEY, institute_id int NOT NULL, module_id int NOT NULL, title text NOT NULL, notes text, video_url text,
+  publish_on date NOT NULL, created_by int REFERENCES app_user ON DELETE SET NULL, created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (institute_id, id), FOREIGN KEY (institute_id, module_id) REFERENCES lms_module (institute_id, id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS lesson_module ON lesson (module_id, publish_on, id);
+CREATE TABLE IF NOT EXISTS lesson_file (
+  id serial PRIMARY KEY, institute_id int NOT NULL, lesson_id int NOT NULL, name text NOT NULL, size int NOT NULL, data bytea NOT NULL,
+  FOREIGN KEY (institute_id, lesson_id) REFERENCES lesson (institute_id, id) ON DELETE CASCADE);
+CREATE INDEX IF NOT EXISTS lesson_file_lesson ON lesson_file (lesson_id);
+CREATE TABLE IF NOT EXISTS lesson_progress (
+  institute_id int NOT NULL, student_id int NOT NULL, lesson_id int NOT NULL, done_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (student_id, lesson_id),
+  FOREIGN KEY (institute_id, student_id) REFERENCES student (institute_id, id) ON DELETE CASCADE,
+  FOREIGN KEY (institute_id, lesson_id) REFERENCES lesson (institute_id, id) ON DELETE CASCADE);
+DO $$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['lms_module','lesson','lesson_file','lesson_progress'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('DROP POLICY IF EXISTS tenant ON %I', t);
+    EXECUTE format($p$CREATE POLICY tenant ON %I TO tcm_app USING (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int) WITH CHECK (institute_id = NULLIF(current_setting('app.institute_id', true),'')::int)$p$, t);
+    EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON %I TO tcm_app', t);
+  END LOOP;
+END $$;
+GRANT USAGE, SELECT ON SEQUENCE lms_module_id_seq, lesson_id_seq, lesson_file_id_seq TO tcm_app;
+-- Student and parent portal: sign-in codes sent to a parent's or student's phone or email. Server connection only.
+CREATE TABLE IF NOT EXISTS portal_code (
+  contact text PRIMARY KEY, code_hash text NOT NULL, expires_at timestamptz NOT NULL, attempts int NOT NULL DEFAULT 0,
+  last_sent_at timestamptz NOT NULL DEFAULT now(), window_start timestamptz NOT NULL DEFAULT now(), sends_in_window int NOT NULL DEFAULT 1);
+REVOKE ALL ON portal_code FROM tcm_app;

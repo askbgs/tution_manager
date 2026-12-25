@@ -36,8 +36,9 @@ export default async function Page({ params, searchParams }: { params: Promise<{
           <p className="muted">{k.months} {t('months')}{k.description ? ` · ${k.description}` : ''}</p>
           <div className="chips"><span className="chip">{t('Registration')}: {k.reg_fee_cents ? money(k.reg_fee_cents) : t('None')}</span><span className="chip">{t('Monthly')}: {money(k.monthly_cents)} × {k.months}</span>
             {k.full_cents && <span className="chip">{t('Full price')}: {money(k.full_cents)}</span>}</div></div></div>
-      {edit && <div className="hero-actions"><Suspense>
-        <ModalButton variant="secondary" label={t('Edit course')} icon={<Icon name="edit" />} title={t('Edit course and fees')} sub={t('Changed fees apply to new enrolments. Bills already created stay the same.')} openParam="edit">
+      <div className="hero-actions"><Suspense>
+        <Link className="btn secondary" href={`/courses/${id}/lessons`}><Icon name="play" />{t('Lessons')}</Link>
+        {edit && <><ModalButton variant="secondary" label={t('Edit course')} icon={<Icon name="edit" />} title={t('Edit course and fees')} sub={t('Changed fees apply to new enrolments. Bills already created stay the same.')} openParam="edit">
           <ActionForm action={saveCoursePopup} submit={t('Save changes')} cancel={t(M.cancel)} saving={t(M.saving)}>
             <input type="hidden" name="id" value={id} /><input type="hidden" name="active_shown" value="1" />
             <div className="cgrid">
@@ -61,7 +62,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
               <Field label={t('Seats')} hint={t('Optional. Leave empty for no limit')}><input name="seats" type="number" min={1} max={2000} /></Field>
             </div>
           </ActionForm>
-        </ModalButton></Suspense></div>}
+        </ModalButton></>}</Suspense></div>
     </section>
     <section className="card"><div className="card-head"><h2>{t('Batches')}</h2><span className="muted small">{d.batches.length}</span></div>
         {d.batches.length === 0 ? <p className="muted">{t('No batches yet. Add the first intake.')}</p> : <ul className="batchlist">{d.batches.map((b) => {

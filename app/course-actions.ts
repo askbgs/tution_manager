@@ -6,7 +6,7 @@ import type { User } from '@/lib/auth';
 import { assignStudentCode, cleanCode } from '@/lib/codes';
 import { queueReceipt, type ReceiptChannel } from '@/lib/receipt-mail';
 import { baseUrl } from '@/lib/receipt-link';
-import { cancelFutureBills, createCourseBills, endsOn, monthPlus, monthsPassed, readTerms } from '@/lib/courses';
+import { cancelFutureBills, createCourseBills, endsOn, monthPlus, monthsPassed, readTerms, shiftBatchBills } from '@/lib/courses';
 import { queue, queueTimetable } from '@/lib/reminders';
 import { parseSlots, summary } from '@/lib/schedule';
 import { cents, isDate, today, UserError } from '@/lib/util';
@@ -62,12 +62,22 @@ const batchJob = (u: User, f: FormData, cid: number, bid: number) => () => tenan
     const name = `${c.name} · ${label}`;
     try {
       if (bid) {
-        const [b] = await q('SELECT starts_on, (SELECT count(*)::int FROM enrolment e WHERE e.class_id=c.id AND e.status<>$2) AS n FROM class c WHERE c.id=$1 AND course_id=$3', [bid, 'x', cid]);
+        const [b] = await q("SELECT starts_on, (SELECT count(*)::int FROM enrolment e WHERE e.class_id=c.id AND e.status<>$2) AS n FROM class c WHERE c.id=$1 AND course_id=$3", [bid, 'x', cid]);
         if (!b) throw new UserError('Batch not found');
-        if (b.starts_on !== start && b.n) throw new UserError('Students are already enrolled, so the start date cannot change. Move them to a new batch instead.');
         if (seats !== null && seats < b.n) throw new UserError(`${b.n} students are enrolled, so seats cannot be fewer`);
         await q('UPDATE class SET name=$2, starts_on=$3, seats=$4 WHERE id=$1', [bid, name, start, seats]);
-        return 'Batch saved';
+        if (b.starts_on === start || !b.n) return 'Batch saved';
+        // Students are enrolled: their unpaid bills move with the new start date, and parents can be told.
+        const moved = await shiftBatchBills(q, bid, b.starts_on, start, today());
+        let told = 0;
+        if (f.get('notify') === 'on') {
+          const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+          for (const e of await q("SELECT s.id, s.name FROM enrolment e JOIN student s ON s.id=e.student_id WHERE e.class_id=$1 AND e.status='active'", [bid]))
+            told += await queue(q, e.id, 'custom', `startchange:${bid}:${e.id}:${start}`, { cls: name, text: {
+              en: `${e.name}'s ${c.name} (${label}) now starts on ${fmt(start)} instead of ${fmt(b.starts_on)}. Fees not yet paid follow the new dates.`,
+              ta: `${e.name} இன் ${c.name} (${label}) இப்போது ${fmt(b.starts_on)} க்குப் பதிலாக ${fmt(start)} அன்று தொடங்கும். இன்னும் செலுத்தாத கட்டணங்கள் புதிய திகதிகளுக்கு மாறும்.` } }) ? 1 : 0;
+        }
+        return `Batch saved. Start date changed: ${moved} unpaid bill${moved === 1 ? '' : 's'} moved to the new dates${told ? `, and ${told} parent${told === 1 ? '' : 's'} will be told` : ''}.`;
       }
       const [b] = await q('INSERT INTO class (institute_id,name,subject,fee_cents,course_id,starts_on,seats) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [u.institute_id, name, c.name, c.monthly_cents, cid, start, seats]);
       return { to: batchUrl(cid, b.id), msg: 'Batch added. Set its class times with Edit times.' };

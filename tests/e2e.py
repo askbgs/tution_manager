@@ -707,7 +707,7 @@ with sync_playwright() as p:
     check('Month 3 of 6' in a.inner_text('.hero'), f'batch shows how far it has gone: {a.inner_text(".hero")[:120]}')
     r, next_url = add_batch('Next batch', (now + datetime.timedelta(days=20)).isoformat()); check('Batch added' in r, 'owner adds an upcoming batch')
     # Add batch and Edit course open as popups from the course header
-    a.goto(course_url); check(a.locator('.hero-actions > .btn').all_inner_texts() == ['Edit course', 'Add batch'], 'course header has Edit course and Add batch buttons')
+    a.goto(course_url); check(a.locator('.hero-actions > .btn').all_inner_texts() == ['Lessons', 'Edit course', 'Add batch'], 'course header has Lessons, Edit course and Add batch buttons')
     check(a.locator('form', has=a.locator('[name=starts_on]')).filter(visible=True).count() == 0, 'no batch form sits on the page until the button is pressed')
     a.locator('.hero-actions').get_by_role('button', name='Add batch').click(); dlg = a.locator('dialog[open]')
     check(dlg.count() == 1 and dlg.locator('h2').inner_text() == 'Add batch', 'Add batch opens a popup')
@@ -781,7 +781,7 @@ with sync_playwright() as p:
     a.goto(B + '/courses'); check(a.locator('.coursecard').count() == 1, 'course card'); shot(a, 'courses')
     # ---- Batch page: every form is a button in the header that opens a popup ----
     a.goto(next_url); hb = a.locator('.hero-actions > .btn, .hero-actions > form button').all_inner_texts()
-    check(all(x in hb for x in ['Mark attendance', 'Enrol student', 'Add teacher', 'Add class times', 'Edit batch', 'Complete batch']), f'batch header buttons: {hb}')
+    check(all(x in hb for x in ['Mark attendance', 'Lessons', 'Enrol student', 'Add teacher', 'Add class times', 'Edit batch', 'Complete batch']), f'batch header buttons: {hb}')
     check(a.locator('form', has=a.locator('[name=plan]')).filter(visible=True).count() == 0 and a.locator('.addteacher').count() == 0, 'no forms sit on the batch page until a button is pressed')
     a.locator('.hero-actions').get_by_role('button', name='Add teacher').click(); dlg = a.locator('dialog[open]'); t_name = dlg.locator('[name=teacher_id] option').nth(1).inner_text()
     dlg.locator('[name=teacher_id]').select_option(index=1); dlg.locator('[name=anyway]').check(); r = popup_submit(dlg.get_by_role('button', name='Add teacher'))
@@ -800,6 +800,20 @@ with sync_playwright() as p:
     a.locator('.hero-actions').get_by_role('button', name='Edit batch').click(); dlg = a.locator('dialog[open]')
     check(dlg.locator('[name=name]').input_value() == 'Next batch', 'Edit batch popup is filled in')
     dlg.locator('[name=seats]').fill('30'); r = popup_submit(dlg.get_by_role('button', name='Save changes')); check('Batch saved' in r and '/ 30' in a.inner_text('.kpis'), f'Edit batch popup saves: {r}')
+    # Changing the start date after students enrolled moves their unpaid bills; parents are told
+    nb = next_url.rstrip('/').split('/')[-1]; old_start = db(f"SELECT starts_on FROM class WHERE id={nb}"); new_start = (datetime.date.fromisoformat(old_start) + datetime.timedelta(days=31)).isoformat()
+    before = db(f"SELECT string_agg(seq||'='||period, ',' ORDER BY seq) FROM invoice WHERE class_id={nb} AND kind='course_month'")
+    a.locator('.hero-actions').get_by_role('button', name='Edit batch').click(); dlg = a.locator('dialog[open]')
+    check(dlg.locator('[name=starts_on]').get_attribute('readonly') is None and dlg.locator('[name=notify]').is_checked(), 'the start date can be changed, with "tell parents" on')
+    dlg.locator('[name=starts_on]').fill(new_start); r = popup_submit(dlg.get_by_role('button', name='Save changes'))
+    check('Start date changed' in r and 'unpaid bills moved' in r and 'parent' in r, f'changing the start date moves unpaid bills and tells parents: {r}')
+    after = db(f"SELECT string_agg(seq||'='||period, ',' ORDER BY seq) FROM invoice WHERE class_id={nb} AND kind='course_month'")
+    shifted = ','.join(f"{x.split('=')[0]}={(datetime.date.fromisoformat(x.split('=')[1]).replace(day=1) + datetime.timedelta(days=32)).replace(day=1)}" for x in before.split(','))
+    check(after == shifted, f'unpaid month bills move one month later: {before} -> {after}')
+    check(db(f"SELECT count(*) FROM invoice WHERE class_id={nb} AND kind='course_month' AND due_date < '{datetime.date.today()}'") == '0', 'no moved bill falls due in the past')
+    full = db(f"SELECT due_date FROM invoice WHERE class_id={nb} AND kind='full'"); check(full >= new_start, f'the full-course bill moved too: {full}')
+    check(db(f"SELECT count(*) FROM message WHERE dedupe_key LIKE 'startchange:{nb}:%'") != '0', 'a start-date message is queued for parents')
+    check(new_start[8:].lstrip('0') in a.inner_text('.hero p.muted'), 'the batch header shows the new dates')
     a.locator('.hero-actions').get_by_role('button', name='Enrol student').click(); a.wait_for_timeout(500); shot(a, 'batch-enrol-modal', False); a.locator('dialog[open]').get_by_role('button', name='Cancel').click()
     a.goto(next_url); shot(a, 'batch')
     # ---- Student IDs: institute letters + class/course letters + number, given at the first class or course ----
@@ -1108,6 +1122,110 @@ with sync_playwright() as p:
     fp.goto(B + '/login'); fp.fill('[name=email]', 'a@test.lk'); fp.fill('[name=password]', 'reset-pass-9'); fp.click('main form button:not(.pweye)'); fp.wait_for_load_state('networkidle')
     check(fp.url.split('?')[0].rstrip('/') == B or '/login/verify' in fp.url, f'the new password signs in: {fp.url}')
     fp.goto(B + '/forgot'); fp.wait_for_timeout(300); shot(fp, 'forgot', False); fp.close()
+    # ---- Lessons (LMS) and the student and parent portal ----
+    import time
+    D0 = datetime.datetime.now(ZoneInfo('Asia/Colombo')).date(); ago = lambda n: (D0 - datetime.timedelta(days=n)).isoformat()
+    open('/tmp/notes.pdf', 'wb').write(b'%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n')
+    open('/tmp/notes.txt', 'w').write('not a pdf')
+    db("UPDATE platform_setting SET value='open' WHERE key='signup_mode'")   # the admin tests above made sign-up invite-only
+    L = signup('Lesson Academy', 'l@test.lk', ip='10.20.30.40')
+    def lpop(btn):
+        btn.click(); L.wait_for_timeout(150)
+        L.wait_for_function("() => document.querySelector('dialog[open] .note.err') || (!document.querySelector('dialog[open]') && document.querySelector('.note'))")
+        e = L.locator('dialog[open] .note.err')
+        if e.count(): r = e.inner_text(); L.locator('dialog[open] .dlg-head .iconbtn').click(); return r
+        L.wait_for_load_state('networkidle'); return L.locator('.note').first.inner_text()
+    L.goto(B + '/classes/new'); L.fill('[name=name]', 'Grade 10 Science'); L.fill('[name=fee]', '2000'); submit(L, L.get_by_role('button', name='Add class')); lc = L.url.split('?')[0]
+    for nm, ph, mail in [('Anu Lesson', '077 888 1111', ''), ('Babu Lesson', '077 888 1111', ''), ('Chitra Lesson', '077 888 2222', 'chitra@test.lk')]:
+        L.goto(B + '/students/new'); L.fill('[name=name]', nm); L.fill('[name=parent_phone]', ph); L.fill('[name=student_email]', mail); L.check('[name=consent]'); submit(L, L.get_by_role('button', name='Add student'))
+    for nm in ['Anu Lesson', 'Chitra Lesson']:
+        L.goto(lc); L.select_option('select[name=student_id]', label=nm); submit(L, L.get_by_role('button', name='Enrol'))
+    L.goto(lc); L.get_by_role('link', name='Lessons').click(); L.wait_for_url('**/lessons'); lessons_url = L.url
+    check('No lessons yet' in L.inner_text('main'), 'a class starts with no lessons')
+    L.locator('.lms-actions > .btn', has_text='Add module').click(); dl = L.locator('dialog[open]'); dl.locator('[name=title]').fill('Week 1')
+    check('Module “Week 1” added' in lpop(dl.get_by_role('button', name='Add module')), 'a module is added from a popup')
+    def add_lesson(title, video='', notes='', files=None, day=None, notify=None):
+        L.goto(lessons_url); L.locator('.lms-actions > .btn', has_text='Add lesson').click(); dl = L.locator('dialog[open]')
+        dl.locator('[name=title]').fill(title); dl.locator('[name=video_url]').fill(video); dl.locator('[name=notes]').fill(notes)
+        if files: dl.locator('[name=files]').set_input_files(files)
+        if day: dl.locator('[name=publish_on]').fill(day)
+        if notify is False: dl.locator('[name=notify]').uncheck()
+        return dl
+    dl = add_lesson('Bad link', video='youtube.com/watch?v=dQw4w9WgXcQ', files=['/tmp/notes.txt']); dl.locator('[name=video_url]').evaluate("e => e.type = 'text'")
+    check('is not a PDF' in lpop(dl.get_by_role('button', name='Add lesson')), 'only PDF files can be added')
+    n0 = len(HOOK)
+    dl = add_lesson('Motion basics', video='https://www.youtube.com/watch?v=dQw4w9WgXcQ', notes='Read page 12.\nMore: https://example.com/motion', files=['/tmp/notes.pdf'])
+    L.wait_for_timeout(500); shot(L, 'lms-add-lesson', False)
+    r = lpop(dl.get_by_role('button', name='Add lesson')); check('Lesson “Motion basics” added' in r and '2 messages will tell' in r, f'a lesson with a video and a PDF is added, and students are told: {r}')
+    msgs = [json.loads(x) for x in db("SELECT row_to_json(m) FROM message m WHERE kind='custom' AND dedupe_key LIKE 'lesson:%'").splitlines()]
+    check(len(msgs) == 2 and all('Motion basics' in m['body'] and '/portal' in m['body'] for m in msgs), f'the message has the lesson and the portal link: {[m["body"] for m in msgs]}')
+    later = (D0 + datetime.timedelta(days=5)).isoformat()
+    r = lpop(add_lesson('Week 2 preview', day=later).get_by_role('button', name='Add lesson')); check('opens for students on ' + later in r and 'message' not in r, f'a lesson can open later, and nobody is told yet: {r}')
+    L.goto(lessons_url); check(L.locator('.llist > li').count() == 2 and 'Opens' in L.inner_text('.llist'), 'the lessons page lists both, the later one marked')
+    # Portal sign-in with a code to the parent's phone
+    P = br.new_context(viewport={'width': 390, 'height': 820}).new_page(); P.goto(B + '/portal'); check('/portal/login' in P.url, 'the portal asks to sign in')
+    P.fill('[name=contact]', '077 000 0000'); P.click('main form button'); P.wait_for_url('**/portal/login/code**'); time.sleep(0.5)
+    check('If the institute saved this number' in P.inner_text('.note') and not [h for h in HOOK if h.get('kind') == 'portal_login'], 'an unknown number gets the same answer and no code')
+    P.goto(B + '/portal/login'); P.wait_for_timeout(300); shot(P, 'm-portal-login', False)
+    P.fill('[name=contact]', '0778881111'); P.click('main form button'); P.wait_for_url('**/portal/login/code**')
+    for _ in range(50):
+        pc = [h for h in HOOK if h.get('kind') == 'portal_login']
+        if pc: break
+        time.sleep(0.1)
+    check(len(pc) == 1 and pc[0]['phone'] == '94778881111' and pc[0]['channels'] == ['sms'] and 'Lesson Academy student portal code' in pc[0]['text'], f'the code goes to the parent by SMS: {pc[-1:]}')
+    pcode = pc[0]['code']
+    P.fill('[name=code]', '000000' if pcode != '000000' else '111111'); P.click('main form button'); P.wait_for_selector('.note.err >> text=tries left'); check('4 tries left' in P.inner_text('.note.err'), 'a wrong portal code is counted')
+    P.fill('[name=code]', pcode); P.click('main form button'); P.wait_for_url(B + '/portal'); P.wait_for_load_state('networkidle')
+    check(P.locator('.pkids a').count() == 2, 'a parent sees both children saved with their number')
+    check('Motion basics' in P.inner_text('main') and 'Week 2 preview' not in P.inner_text('main'), 'the open lesson is listed, the later one is hidden')
+    P.wait_for_timeout(300); shot(P, 'm-portal-home')
+    wide = P.evaluate(OVERFLOW.replace('main *', '.portal *')); check(not wide, f'the portal home fits a phone {wide}')
+    P.locator('.pnext').click(); P.wait_for_url('**/portal/lesson/**')
+    check('youtube-nocookie.com/embed/dQw4w9WgXcQ' in (P.get_attribute('.pvideo iframe', 'src') or ''), 'the YouTube video plays inside the lesson')
+    check(P.locator('.pnotes a[href="https://example.com/motion"]').count() == 1, 'links in the notes can be opened')
+    fhref = P.get_attribute('.pfiles a', 'href'); fr = P.request.get(B + fhref); check(fr.status == 200 and fr.headers['content-type'] == 'application/pdf', 'the PDF opens for the student')
+    anonr = br.new_context().request.get(B + fhref); check(anonr.status == 403, 'the PDF is not open to people who are not signed in')
+    P.wait_for_timeout(300); shot(P, 'm-portal-lesson')
+    wide = P.evaluate(OVERFLOW.replace('main *', '.portal *')); check(not wide, f'the lesson page fits a phone {wide}')
+    P.get_by_role('button', name='Mark as finished').click(); P.wait_for_selector('.pdone .badge.good'); check(True, 'the student marks the lesson finished')
+    P.goto(B + '/portal'); check('100%' in P.inner_text('.pring') and '1 of 1 lessons finished' in P.inner_text('.pbar'), 'progress shows on the portal')
+    P.locator('.pkids a', has_text='Babu').click(); P.wait_for_load_state('networkidle'); check('No lessons yet' in P.inner_text('main'), 'a child not in the class sees no lessons')
+    L.goto(lessons_url); check('1 of 2 finished' in L.inner_text('.llist') and '100%' in L.inner_text('.lms-side'), 'staff see who finished each lesson')
+    L.wait_for_timeout(300); shot(L, 'lms-lessons')
+    lid = db("SELECT id FROM lesson WHERE title='Motion basics'"); fid = db("SELECT id FROM lesson_file LIMIT 1")
+    check(L.request.get(B + f'/lesson-file/{fid}').status == 200, 'staff can open the PDF too')
+    # Fees lock: a bill 20 days overdue locks lessons published after it (7 days by default); older lessons stay open
+    db(f"UPDATE lesson SET publish_on='{ago(30)}' WHERE id={lid}")
+    db(f"INSERT INTO invoice (institute_id, student_id, class_id, period, due_date, amount_cents) SELECT s.institute_id, s.id, c.id, '{ago(50)[:8]}01', '{ago(20)}', 200000 FROM student s, class c WHERE s.name='Anu Lesson' AND c.name='Grade 10 Science'")
+    r = lpop(add_lesson('Forces', notify=False).get_by_role('button', name='Add lesson')); check('Lesson “Forces” added' in r, 'another lesson is added')
+    P.goto(B + '/portal'); check('New lessons are locked' in P.inner_text('main') and P.locator('.plist li.locked').count() == 1 and 'Forces' in P.inner_text('.plist li.locked'), 'an overdue fee locks the new lesson')
+    check(P.locator('.plist li.done', has_text='Motion basics').count() == 1, 'the older lesson stays open')
+    forces = db("SELECT id FROM lesson WHERE title='Forces'"); P.goto(B + f'/portal/lesson/{forces}'); check('This lesson is locked' in P.inner_text('main') and P.locator('.pfiles').count() == 0, 'opening a locked lesson by its link shows the lock')
+    C = br.new_context(viewport={'width': 390, 'height': 820}).new_page(); C.goto(B + '/portal/login'); C.fill('[name=contact]', 'Chitra@test.lk'); C.click('main form button'); C.wait_for_url('**/portal/login/code**')
+    for _ in range(50):
+        cc = [h for h in HOOK if h.get('kind') == 'portal_login' and h.get('email') == 'chitra@test.lk']
+        if cc: break
+        time.sleep(0.1)
+    C.fill('[name=code]', cc[0]['code']); C.click('main form button'); C.wait_for_url(B + '/portal')
+    check(C.locator('.pkids a').count() == 0 and 'Forces' in C.inner_text('main') and C.locator('.plist li.locked').count() == 0, 'a student signs in by email and, with fees paid, sees every lesson')
+    # Course lessons reach every batch of the course
+    db("INSERT INTO course (institute_id, name, months, monthly_cents) SELECT id, 'ICT Diploma', 6, 300000 FROM institute WHERE name='Lesson Academy'")
+    db(f"INSERT INTO class (institute_id, name, fee_cents, course_id, starts_on) SELECT k.institute_id, 'ICT Diploma · Jan', 0, k.id, '{ago(10)}' FROM course k WHERE k.name='ICT Diploma'")
+    db("INSERT INTO enrolment (institute_id, student_id, class_id, plan, status) SELECT s.institute_id, s.id, c.id, 'monthly', 'active' FROM student s, class c WHERE s.name='Chitra Lesson' AND c.name='ICT Diploma · Jan'")
+    kid, bid = db("SELECT id FROM course WHERE name='ICT Diploma'"), db("SELECT id FROM class WHERE name='ICT Diploma · Jan'")
+    L.goto(B + f'/courses/{kid}/batch/{bid}'); L.get_by_role('link', name='Lessons').click(); L.wait_for_url(f'**/courses/{kid}/lessons'); lessons_url = L.url
+    L.locator('.lms-actions > .btn', has_text='Add module').click(); dl = L.locator('dialog[open]'); dl.locator('[name=title]').fill('Unit 1: Computers'); lpop(dl.get_by_role('button', name='Add module'))
+    r = lpop(add_lesson('What is a CPU', video='https://youtu.be/dQw4w9WgXcQ').get_by_role('button', name='Add lesson')); check('1 message will tell' in r, f'a course lesson tells the batch students: {r}')
+    C.goto(B + '/portal'); check('ICT Diploma' in C.inner_text('main') and 'What is a CPU' in C.inner_text('main'), 'a batch student sees the course lessons')
+    L.goto(B + '/settings'); L.select_option('[name=lms_lock]', 'never'); submit(L, L.locator('.savebar button'))
+    P.goto(B + '/portal'); check(P.locator('.plist li.locked').count() == 0, 'the owner can choose never to lock lessons')
+    # Plans without lessons
+    db("UPDATE institute SET plan='teacher', paid_until=current_date + 30 WHERE name='Lesson Academy'")
+    L.goto(lessons_url); check('Lessons are not in your plan' in L.inner_text('main'), 'the Teacher plan has no lessons')
+    P.goto(B + '/portal'); check('No lessons here' in P.inner_text('main'), 'the portal closes when the plan has no lessons')
+    db("UPDATE institute SET plan='trial' WHERE name='Lesson Academy'")
+    P.locator('.ptop button[aria-label="Sign out"]').click(); P.wait_for_url('**/portal/login'); P.goto(B + '/portal'); check('/portal/login' in P.url, 'signing out of the portal works')
+    for pg in (P, C, L): pg.context.close()
     anon = br.new_page(); anon.goto(B + '/students/new'); check('/login' in anon.url, 'signed-out visitors redirected')
     br.close()
 print('ALL PASSED')

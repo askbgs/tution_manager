@@ -10,6 +10,7 @@ import { Avatar } from '../../student-ui';
 import { LogoInput } from '../../logo-input';
 import { logoSrc } from '@/lib/logo';
 import { Field, Notice, PageHead, type SP } from '../../ui';
+import { baseUrl } from '@/lib/receipt-link';
 export default async function Page({ searchParams }: { searchParams: SP }) {
   const u = await requireUser({ perm: 'owner' }), { t } = await getT();
   if (u.role !== 'owner') redirect('/');
@@ -34,6 +35,12 @@ export default async function Page({ searchParams }: { searchParams: SP }) {
           <div className="rchans">{[['email', t('Email'), 'mail'], ['whatsapp', 'WhatsApp', 'chat'], ['sms', 'SMS', 'phone']].map(([k, l, ic]) =>
             <label key={k} className="chpick"><input type="checkbox" name="receipt_ch" value={k} defaultChecked={(d.i.receipt_channels ?? []).includes(k)} /><Icon name={ic} />{l}</label>)}</div>
           <small className="hint">{t('Email goes to the parent email. WhatsApp and SMS go to parents who chose that way and agreed to messages. SMS uses your SMS allowance. Wording: Reminders → Message wording.')}</small></div></fieldset>
+      <fieldset className="card"><legend><span className="lico"><Icon name="play" /></span><span><b>{t('Lessons and student portal')}</b><small>{t('Students and parents sign in with the mobile number or email you saved for the student')}</small></span></legend>
+        <div className="fgrid"><input type="hidden" name="lms_shown" value="1" /><Field label={t('When a fee is overdue')} hint={t('Lessons published before that stay open. Paying the fee unlocks the rest at once.')}>
+          <select name="lms_lock" defaultValue={d.i.lms_lock_days === null ? 'never' : String(d.i.lms_lock_days)}>
+            <option value="never">{t('Never lock lessons')}</option>
+            {[0, 3, 7, 14, 30].map((n) => <option key={n} value={n}>{n === 0 ? t('Lock new lessons once a fee is overdue') : `${t('Lock new lessons when a fee is overdue by')} ${n} ${t('days')}`}</option>)}</select></Field>
+          <Field label={t('Student portal link')} hint={t('Share it with parents, e.g. in your WhatsApp group.')}><input value={`${await baseUrl()}/portal`} readOnly /></Field></div></fieldset>
       <div className="savebar"><button>{t('Save')}</button></div>
     </form>
     <Link href="/team" className="card linkcard"><span className="lico"><Icon name="users" /></span><span><b>{t('Team & roles')}</b><small>{t('Add staff and choose what each role can see and do')}</small></span><Icon name="chevron" /></Link></div>;

@@ -3,7 +3,7 @@ import type { Q } from './db';
 import { money, today, UserError } from './util';
 
 export type PlanKey = 'trial' | 'teacher' | 'institute' | 'centre';
-export type Plan = { name: string; priceCents: number; students: number; staff: number | null; sms: number; finance: boolean; emailDesign: boolean; invoiceDesign: boolean; teachers: number | null; teachersYearly: number | null };
+export type Plan = { name: string; priceCents: number; students: number; staff: number | null; sms: number; finance: boolean; emailDesign: boolean; invoiceDesign: boolean; teachers: number | null; teachersYearly: number | null; lms: boolean };
 /** Expenses, profit & loss and day-end cash close come with the Centre plan (and the free trial). */
 export const FINANCE_PERMS = ['expenses', 'expenses.manage', 'profit'] as const;
 export const FINANCE_PLAN = 'Expenses, profit & loss and day-end cash come with the Centre plan.';
@@ -67,3 +67,4 @@ export async function assertStaffRoom(q: Q, instituteId: number) {
 export const priceText = (p: Plan) => (p.priceCents ? `${money(p.priceCents).replace('.00', '')}` : 'Free');
 
 export const INVOICE_PLAN = 'PDF invoices come with the Institute and Centre plans.';
+export const LMS_PLAN = 'Lessons and the student portal come with the Institute and Centre plans.';

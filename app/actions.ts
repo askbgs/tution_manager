@@ -411,6 +411,11 @@ export async function saveSettings(f: FormData) {
         const ch = ['email', 'whatsapp', 'sms'].filter((c) => f.getAll('receipt_ch').includes(c));
         await q('UPDATE institute SET receipt_channels=$2, email_receipts=$3 WHERE id=$1', [u.institute_id, ch, ch.includes('email')]);
       }
+      if (f.has('lms_shown')) {
+        const lock = str(f, 'lms_lock'), n = Number(lock);
+        if (lock !== 'never' && !(Number.isInteger(n) && n >= 0 && n <= 90)) throw new UserError('Choose when lessons lock');
+        await q('UPDATE institute SET lms_lock_days=$2 WHERE id=$1', [u.institute_id, lock === 'never' ? null : n]);
+      }
       if (logo) await q('UPDATE institute SET logo=$2,logo_type=$3 WHERE id=$1', [u.institute_id, logo.data, logo.type]);
       else if (f.get('remove_logo') === 'on') await q('UPDATE institute SET logo=NULL,logo_type=NULL WHERE id=$1', [u.institute_id]);
     });
